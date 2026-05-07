@@ -1,0 +1,2053 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ConversaAI — Mockup interativo</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  tailwind.config = {
+    theme: { extend: {
+      colors: {
+        brand:{50:'#eef5fb',100:'#d6e7f3',500:'#1F4E79',600:'#1a4267',700:'#143552'},
+        wa:{50:'#e7f8f1',500:'#00A884',600:'#008f6f'},
+        ink:{900:'#101828',700:'#344054',500:'#667085',300:'#D0D5DD',100:'#F2F4F7'}
+      },
+      fontFamily:{ sans:['Inter','ui-sans-serif','system-ui'] }
+    } }
+  }
+</script>
+<style>
+  html,body { font-family:'Inter',system-ui,sans-serif; background:#F6F8FB; }
+  /* Estabilização do dashboard: cards com altura fixa, sem reflow no hover */
+  .view canvas { max-height: 240px !important; }
+  #chartHours { max-height: 140px !important; }
+  .view [class*="rounded-2xl"] { transition: none !important; }
+  .view [class*="rounded-2xl"]:hover { transform: none !important; box-shadow: 0 1px 3px rgba(16,24,40,.06) !important; }
+  /* trava integrações */
+  #integrationsGrid > div:hover { box-shadow: 0 1px 3px rgba(16,24,40,.06) !important; transform: none !important; }
+  /* nada de scale/translate em hover de tabelas */
+  table tbody tr:hover { transform: none !important; }
+  .scrollbar-thin::-webkit-scrollbar { width:6px; height:6px }
+  .scrollbar-thin::-webkit-scrollbar-thumb { background:#cdd5df; border-radius:6px }
+  .nav-item.active { background:#eef5fb; color:#1F4E79 }
+  .nav-item.active svg { color:#1F4E79 }
+  .chip { font-size:11px; letter-spacing:.02em }
+  .flow-canvas { background-image: radial-gradient(circle, #d0d5dd 1px, transparent 1px); background-size: 22px 22px; }
+  .flow-node { position:absolute; background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; box-shadow:0 6px 20px rgba(16,24,40,.06); width:240px; cursor:grab; user-select:none; }
+  .flow-node:hover { border-color:#1F4E79 }
+  .flow-node.dragging { cursor:grabbing; box-shadow:0 12px 28px rgba(16,24,40,.18); z-index:10; }
+  .flow-node .dot { position:absolute; width:12px; height:12px; border-radius:50%; background:#fff; border:2px solid #1F4E79 }
+  .flow-node .dot.in { left:-7px; top:50%; transform:translateY(-50%) }
+  .flow-node .dot.out { right:-7px; top:50%; transform:translateY(-50%); background:#1F4E79 }
+  .wa-bubble-in { background:#fff; border-bottom-left-radius:6px }
+  .wa-bubble-out { background:#dcf8c6; border-bottom-right-radius:6px }
+  .wa-bg { background-color:#e5ddd5; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><g fill='%23d3cfc7' opacity='0.35'><circle cx='10' cy='10' r='1'/><circle cx='40' cy='40' r='1'/><circle cx='70' cy='20' r='1'/><circle cx='20' cy='70' r='1'/><circle cx='80' cy='80' r='1'/></g></svg>"); }
+  .toggle { width:38px; height:22px; background:#cbd5e1; border-radius:9999px; position:relative; cursor:pointer; transition:.2s; flex-shrink:0; }
+  .toggle::after { content:''; position:absolute; top:2px; left:2px; width:18px; height:18px; background:#fff; border-radius:50%; transition:.2s; box-shadow:0 1px 3px rgba(0,0,0,.2) }
+  .toggle.on { background:#00A884 }
+  .toggle.on::after { left:18px }
+  .tab-btn { padding:.5rem 1rem; border-radius:.5rem; font-size:.875rem; cursor:pointer; }
+  .tab-btn.active { background:#1F4E79; color:#fff }
+  .pulse-dot { position:relative }
+  .pulse-dot::before { content:''; position:absolute; inset:-4px; border-radius:50%; background:#00A884; opacity:.4; animation:pulse 2s infinite }
+  @keyframes pulse { 0%{transform:scale(.8);opacity:.6} 70%{transform:scale(1.6);opacity:0} 100%{opacity:0} }
+  .typing span { display:inline-block; width:6px; height:6px; border-radius:50%; background:#667085; margin:0 1px; animation:typing 1.4s infinite }
+  .typing span:nth-child(2){ animation-delay:.2s }
+  .typing span:nth-child(3){ animation-delay:.4s }
+  @keyframes typing { 0%,60%,100%{ opacity:.3; transform:translateY(0) } 30%{ opacity:1; transform:translateY(-3px) } }
+  .gradient-brand { background: linear-gradient(135deg,#1F4E79 0%,#2c6fb1 100%); }
+  /* Modal */
+  .modal-backdrop { background:rgba(16,24,40,.55); backdrop-filter:blur(2px); }
+  .modal-enter { animation: modalIn .18s ease-out; }
+  @keyframes modalIn { from { opacity:0; transform:translateY(8px) scale(.98) } to { opacity:1; transform:none } }
+  /* Toast */
+  .toast { animation: toastIn .22s ease-out; }
+  @keyframes toastIn { from { opacity:0; transform:translateY(12px) } to { opacity:1; transform:none } }
+  /* OTP boxes */
+  .otp-input { width:48px; height:56px; text-align:center; font-size:24px; font-weight:600; border:1px solid #cbd5e1; border-radius:12px; outline:none; }
+  .otp-input:focus { border-color:#1F4E79; box-shadow:0 0 0 3px rgba(31,78,121,.15) }
+  .qr-pattern { background-image:
+    linear-gradient(45deg, #000 25%, transparent 25%),
+    linear-gradient(-45deg, #000 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #000 75%),
+    linear-gradient(-45deg, transparent 75%, #000 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
+  /* Spinner */
+  .spinner { border:3px solid #d6e7f3; border-top-color:#1F4E79; border-radius:50%; width:36px; height:36px; animation:spin .8s linear infinite }
+  @keyframes spin { to { transform:rotate(360deg) } }
+  /* Steps */
+  .step { display:flex; align-items:center; gap:8px; }
+  .step-num { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-weight:600; font-size:13px; flex-shrink:0; }
+  .step.active .step-num { background:#1F4E79; color:#fff }
+  .step.done .step-num { background:#00A884; color:#fff }
+  .step.pending .step-num { background:#F2F4F7; color:#667085 }
+  /* hide scrollbar on horizontal step bar */
+  details > summary { list-style:none; cursor:pointer; }
+  details > summary::-webkit-details-marker { display:none }
+</style>
+</head>
+<body class="text-ink-900">
+
+<!-- ============== LOGIN SCREEN ============== -->
+<div id="loginScreen" class="fixed inset-0 z-[60] flex">
+  <!-- Painel esquerdo - branding -->
+  <div class="hidden lg:flex w-1/2 gradient-brand text-white p-12 flex-col justify-between relative overflow-hidden">
+    <div>
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-xl bg-white/15 grid place-items-center text-white font-bold text-2xl">C</div>
+        <span class="text-2xl font-semibold tracking-tight">ConversaAI</span>
+      </div>
+    </div>
+    <div class="relative z-10">
+      <h1 class="text-4xl font-semibold leading-tight mb-4">A plataforma de chatbot inteligente que transforma o WhatsApp no maior canal de vendas do seu negócio.</h1>
+      <p class="text-white/80 text-lg mb-10">Atenda 24/7 com IA conversacional, integre seu e-commerce, agende serviços e recupere carrinhos — tudo em um só lugar.</p>
+      <div class="grid grid-cols-3 gap-4 max-w-md">
+        <div><p class="text-3xl font-bold">73%</p><p class="text-xs text-white/70">Resolução pela IA</p></div>
+        <div><p class="text-3xl font-bold">2,1s</p><p class="text-xs text-white/70">Resposta média</p></div>
+        <div><p class="text-3xl font-bold">+27%</p><p class="text-xs text-white/70">Conversão</p></div>
+      </div>
+    </div>
+    <div class="text-xs text-white/60 relative z-10">
+      <p>"Triplicamos a conversão de vendas no WhatsApp em 60 dias." — Camila S., loja de cosméticos</p>
+    </div>
+    <!-- Decorative blobs -->
+    <div class="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-white/5"></div>
+    <div class="absolute -bottom-40 -left-20 w-80 h-80 rounded-full bg-white/5"></div>
+  </div>
+
+  <!-- Painel direito - form -->
+  <div class="w-full lg:w-1/2 bg-white flex items-center justify-center p-6 lg:p-12 overflow-y-auto">
+    <div class="w-full max-w-md">
+      <div class="lg:hidden flex items-center gap-2 mb-8">
+        <div class="w-10 h-10 rounded-lg gradient-brand grid place-items-center text-white font-bold">C</div>
+        <span class="text-xl font-semibold">ConversaAI</span>
+      </div>
+
+      <!-- Tabs login / cadastro -->
+      <div class="flex gap-1 p-1 bg-ink-100 rounded-xl mb-6 text-sm font-medium">
+        <button id="tabLogin" class="flex-1 py-2 rounded-lg bg-white text-brand-500 shadow-sm">Entrar</button>
+        <button id="tabSignup" class="flex-1 py-2 rounded-lg text-ink-500">Criar conta</button>
+      </div>
+
+      <!-- LOGIN -->
+      <div id="formLogin">
+        <h2 class="text-2xl font-semibold mb-1">Bem-vindo de volta</h2>
+        <p class="text-ink-500 text-sm mb-6">Entre para gerenciar suas conversas e fluxos.</p>
+
+        <div class="space-y-3 mb-4">
+          <button class="w-full py-2.5 px-4 border border-ink-300 rounded-lg flex items-center justify-center gap-2 hover:bg-ink-100 text-sm font-medium" onclick="ssoLogin('Google')">
+            <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 16 19 13 24 13c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C41.3 35.5 44 30.2 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>
+            Continuar com Google
+          </button>
+          <button class="w-full py-2.5 px-4 border border-ink-300 rounded-lg flex items-center justify-center gap-2 hover:bg-ink-100 text-sm font-medium" onclick="ssoLogin('Microsoft')">
+            <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#F25022" d="M1 1h10v10H1z"/><path fill="#7FBA00" d="M13 1h10v10H13z"/><path fill="#00A4EF" d="M1 13h10v10H1z"/><path fill="#FFB900" d="M13 13h10v10H13z"/></svg>
+            Continuar com Microsoft
+          </button>
+        </div>
+
+        <div class="flex items-center gap-3 my-5">
+          <div class="flex-1 h-px bg-ink-100"></div>
+          <span class="text-xs text-ink-500">ou com e-mail</span>
+          <div class="flex-1 h-px bg-ink-100"></div>
+        </div>
+
+        <form id="loginForm" class="space-y-4">
+          <label class="block">
+            <span class="text-xs uppercase font-semibold text-ink-500">E-mail</span>
+            <input id="loginEmail" type="email" required autocomplete="email" class="w-full mt-1 px-3 py-2.5 border border-ink-300 rounded-lg focus:outline-none focus:ring-2 ring-brand-500 text-sm" placeholder="seu@email.com" value="yuarlem8@gmail.com" />
+          </label>
+          <label class="block">
+            <div class="flex items-center justify-between">
+              <span class="text-xs uppercase font-semibold text-ink-500">Senha</span>
+              <button type="button" class="text-xs text-brand-500 hover:underline" onclick="forgotPassword()">Esqueci a senha</button>
+            </div>
+            <div class="relative mt-1">
+              <input id="loginPassword" type="password" required autocomplete="current-password" class="w-full px-3 py-2.5 border border-ink-300 rounded-lg focus:outline-none focus:ring-2 ring-brand-500 text-sm pr-10" placeholder="••••••••" value="demo1234" />
+              <button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-ink-500 hover:text-ink-900 text-xs px-2" onclick="togglePassword('loginPassword', this)">Mostrar</button>
+            </div>
+          </label>
+          <label class="flex items-center gap-2 text-sm">
+            <input id="rememberMe" type="checkbox" class="rounded" checked />
+            <span>Manter conectado neste dispositivo</span>
+          </label>
+          <button type="submit" class="w-full py-2.5 bg-brand-500 hover:bg-brand-600 text-white rounded-lg font-medium text-sm">Entrar</button>
+        </form>
+
+        <p class="text-xs text-ink-500 text-center mt-6">
+          Ao entrar você aceita os <a class="text-brand-500 underline" onclick="event.preventDefault(); toast('Termos abertos','info')">Termos de Uso</a> e a <a class="text-brand-500 underline" onclick="event.preventDefault(); toast('Política aberta','info')">Política de Privacidade</a> · LGPD compliant.
+        </p>
+      </div>
+
+      <!-- SIGNUP -->
+      <div id="formSignup" class="hidden">
+        <h2 class="text-2xl font-semibold mb-1">Criar sua conta</h2>
+        <p class="text-ink-500 text-sm mb-6">14 dias de trial Pro. Sem cartão de crédito.</p>
+
+        <form id="signupForm" class="space-y-3">
+          <label class="block">
+            <span class="text-xs uppercase font-semibold text-ink-500">Nome completo</span>
+            <input required class="w-full mt-1 px-3 py-2.5 border border-ink-300 rounded-lg focus:outline-none focus:ring-2 ring-brand-500 text-sm" placeholder="Yuarlem Gaspar" />
+          </label>
+          <label class="block">
+            <span class="text-xs uppercase font-semibold text-ink-500">Empresa</span>
+            <input required class="w-full mt-1 px-3 py-2.5 border border-ink-300 rounded-lg focus:outline-none focus:ring-2 ring-brand-500 text-sm" placeholder="Nome da sua empresa" />
+          </label>
+          <label class="block">
+            <span class="text-xs uppercase font-semibold text-ink-500">E-mail corporativo</span>
+            <input type="email" required class="w-full mt-1 px-3 py-2.5 border border-ink-300 rounded-lg focus:outline-none focus:ring-2 ring-brand-500 text-sm" placeholder="seu@empresa.com" />
+          </label>
+          <label class="block">
+            <span class="text-xs uppercase font-semibold text-ink-500">Senha</span>
+            <input id="signupPassword" type="password" required minlength="8" class="w-full mt-1 px-3 py-2.5 border border-ink-300 rounded-lg focus:outline-none focus:ring-2 ring-brand-500 text-sm" placeholder="Mínimo 8 caracteres" />
+          </label>
+          <label class="block">
+            <span class="text-xs uppercase font-semibold text-ink-500">Setor</span>
+            <select required class="w-full mt-1 px-3 py-2.5 border border-ink-300 rounded-lg text-sm bg-white">
+              <option value="">Selecione...</option>
+              <option>E-commerce / Loja online</option>
+              <option>Infoprodutos / Educação</option>
+              <option>Clínicas / Estética / Saúde</option>
+              <option>Imobiliária</option>
+              <option>Restaurantes / Delivery</option>
+              <option>Serviços B2B</option>
+              <option>Agência (modo white-label)</option>
+              <option>Outro</option>
+            </select>
+          </label>
+          <label class="flex items-start gap-2 text-sm">
+            <input type="checkbox" required class="mt-1 rounded" />
+            <span>Aceito os Termos de Uso e a Política de Privacidade (LGPD).</span>
+          </label>
+          <button type="submit" class="w-full py-2.5 bg-wa-500 hover:bg-wa-600 text-white rounded-lg font-medium text-sm">Criar conta · 14 dias grátis</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOP BAR -->
+<header class="h-14 bg-white border-b border-ink-100 flex items-center px-5 sticky top-0 z-30">
+  <div class="flex items-center gap-2">
+    <div class="w-8 h-8 rounded-lg gradient-brand grid place-items-center text-white font-bold">C</div>
+    <span class="text-lg font-semibold tracking-tight">ConversaAI</span>
+    <span class="chip uppercase ml-2 px-2 py-0.5 rounded-full bg-wa-50 text-wa-600 font-semibold">Mockup interativo</span>
+  </div>
+  <div class="ml-8 hidden md:flex items-center gap-2 text-sm text-ink-500">
+    <span>Workspace:</span>
+    <button data-action="workspace-menu" class="px-2 py-1 rounded-md hover:bg-ink-100 flex items-center gap-1 font-medium text-ink-700">
+      Loja Camila Cosméticos
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+  </div>
+  <div class="ml-auto flex items-center gap-3">
+    <button data-action="open-docs" class="text-sm text-ink-500 hover:text-ink-700 hidden md:block">Documentação</button>
+    <button data-action="open-notifications" class="relative p-2 rounded-lg hover:bg-ink-100">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      <span id="notifBadge" class="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500"></span>
+    </button>
+    <button data-action="open-profile" class="w-9 h-9 rounded-full bg-gradient-to-br from-pink-400 to-orange-400 grid place-items-center text-white text-sm font-semibold">YG</button>
+  </div>
+</header>
+
+<div class="flex">
+  <!-- SIDEBAR -->
+  <aside class="w-60 shrink-0 border-r border-ink-100 bg-white min-h-[calc(100vh-3.5rem)] sticky top-14">
+    <nav class="p-3 space-y-1 text-sm">
+      <button data-view="dashboard" class="nav-item active w-full text-left px-3 py-2 rounded-lg flex items-center gap-3 text-ink-700 hover:bg-ink-100">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </button>
+      <button data-view="inbox" class="nav-item w-full text-left px-3 py-2 rounded-lg flex items-center gap-3 text-ink-700 hover:bg-ink-100">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Inbox
+        <span id="navInboxBadge" class="ml-auto text-xs bg-wa-500 text-white px-2 py-0.5 rounded-full">23</span>
+      </button>
+      <button data-view="flows" class="nav-item w-full text-left px-3 py-2 rounded-lg flex items-center gap-3 text-ink-700 hover:bg-ink-100">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v3a3 3 0 0 0 3 3h6"/></svg>
+        Construtor de fluxos
+      </button>
+      <button data-view="ai" class="nav-item w-full text-left px-3 py-2 rounded-lg flex items-center gap-3 text-ink-700 hover:bg-ink-100">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
+        Configuração da IA
+      </button>
+      <button data-view="integrations" class="nav-item w-full text-left px-3 py-2 rounded-lg flex items-center gap-3 text-ink-700 hover:bg-ink-100">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+        Integrações
+      </button>
+      <button data-view="analytics" class="nav-item w-full text-left px-3 py-2 rounded-lg flex items-center gap-3 text-ink-700 hover:bg-ink-100">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Analytics
+      </button>
+      <button data-view="contacts" class="nav-item w-full text-left px-3 py-2 rounded-lg flex items-center gap-3 text-ink-700 hover:bg-ink-100">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Clientes & contatos
+      </button>
+      <button data-view="plans" class="nav-item w-full text-left px-3 py-2 rounded-lg flex items-center gap-3 text-ink-700 hover:bg-ink-100">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="12 2 15 8.5 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 9 8.5 12 2"/></svg>
+        Planos & cobrança
+      </button>
+    </nav>
+
+    <div class="px-3 mt-2 pt-4 border-t border-ink-100">
+      <p class="text-[11px] uppercase font-semibold tracking-wide text-ink-500 mb-2 px-2">WhatsApp</p>
+      <div id="waStatus">
+        <!-- preenchido via JS -->
+      </div>
+      <div class="mt-2 px-3 py-2 rounded-lg bg-ink-100 text-ink-700 text-xs">
+        Plano <b>Pro</b> · 2.180/5.000 conversas
+        <div class="mt-1 h-1.5 bg-white rounded-full overflow-hidden">
+          <div class="h-full bg-brand-500" style="width:43.6%"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="flex-1 min-h-[calc(100vh-3.5rem)]">
+
+    <!-- =========== DASHBOARD =========== -->
+    <section data-section="dashboard" class="view p-6">
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight">Boas-vindas, Yuarlem</h1>
+          <p class="text-ink-500">Aqui está o resumo dos últimos 7 dias.</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <select data-action="dashboard-period" class="px-3 py-2 text-sm border border-ink-300 rounded-lg bg-white">
+            <option value="7">Últimos 7 dias</option><option value="14">Últimos 14 dias</option><option value="30">Últimos 30 dias</option><option value="90">Trimestre</option>
+          </select>
+          <button data-action="export-report" class="px-3 py-2 text-sm border border-ink-300 rounded-lg bg-white hover:bg-ink-100">Exportar</button>
+          <button data-action="new-flow" class="px-3 py-2 text-sm bg-brand-500 text-white rounded-lg hover:bg-brand-600 flex items-center gap-1">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            Novo fluxo
+          </button>
+        </div>
+      </div>
+
+      <!-- Banner de conexão (some quando conectado) -->
+      <div id="connectBanner" class="mb-6 bg-gradient-to-r from-brand-500 to-brand-700 text-white rounded-2xl p-5 flex items-center gap-4">
+        <div class="w-12 h-12 rounded-full bg-white/20 grid place-items-center">
+          <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>
+        </div>
+        <div class="flex-1">
+          <p class="font-semibold">Conecte seu WhatsApp em 3 passos</p>
+          <p class="text-sm text-white/80">Em menos de 2 minutos seu bot está atendendo clientes 24/7.</p>
+        </div>
+        <button data-action="connect-whatsapp" class="bg-white text-brand-500 px-4 py-2 rounded-lg font-medium text-sm hover:bg-ink-100">Conectar agora</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div class="bg-white border border-ink-100 rounded-2xl p-5">
+          <div class="flex items-center justify-between"><p class="text-sm text-ink-500">Conversas iniciadas</p><span class="text-xs font-medium px-2 py-0.5 rounded-full bg-wa-50 text-wa-600">+18%</span></div>
+          <p class="text-3xl font-semibold mt-2">2.184</p><p class="text-xs text-ink-500 mt-1">vs 1.847 na semana anterior</p>
+        </div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5">
+          <div class="flex items-center justify-between"><p class="text-sm text-ink-500">Resolução pela IA</p><span class="text-xs font-medium px-2 py-0.5 rounded-full bg-wa-50 text-wa-600">+4 p.p.</span></div>
+          <p class="text-3xl font-semibold mt-2">73%</p><p class="text-xs text-ink-500 mt-1">Sem precisar de humano</p>
+        </div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5">
+          <div class="flex items-center justify-between"><p class="text-sm text-ink-500">Vendas convertidas</p><span class="text-xs font-medium px-2 py-0.5 rounded-full bg-wa-50 text-wa-600">+27%</span></div>
+          <p class="text-3xl font-semibold mt-2">R$ 84.220</p><p class="text-xs text-ink-500 mt-1">312 pedidos no chat</p>
+        </div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5">
+          <div class="flex items-center justify-between"><p class="text-sm text-ink-500">Tempo de resposta</p><span class="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-600">2,1s</span></div>
+          <p class="text-3xl font-semibold mt-2">média</p><p class="text-xs text-ink-500 mt-1">Humanos: 14 min</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-white border border-ink-100 rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="font-semibold">Conversas ao longo da semana</h2>
+            <div class="flex gap-1" data-tabs="dash">
+              <button class="tab-btn active" data-metric="conversations">Conversas</button>
+              <button class="tab-btn text-ink-500" data-metric="sales">Vendas</button>
+              <button class="tab-btn text-ink-500" data-metric="conversion">Conversão</button>
+            </div>
+          </div>
+          <canvas id="chartWeek" height="100"></canvas>
+        </div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5">
+          <h2 class="font-semibold mb-4">Top intenções da semana</h2>
+          <ul class="space-y-3 text-sm">
+            <li><div class="flex justify-between mb-1"><span>Dúvida sobre produto</span><span class="text-ink-500">38%</span></div><div class="h-1.5 bg-ink-100 rounded-full"><div class="h-full bg-brand-500 rounded-full" style="width:38%"></div></div></li>
+            <li><div class="flex justify-between mb-1"><span>Quero comprar</span><span class="text-ink-500">24%</span></div><div class="h-1.5 bg-ink-100 rounded-full"><div class="h-full bg-wa-500 rounded-full" style="width:24%"></div></div></li>
+            <li><div class="flex justify-between mb-1"><span>Status do pedido</span><span class="text-ink-500">17%</span></div><div class="h-1.5 bg-ink-100 rounded-full"><div class="h-full bg-amber-400 rounded-full" style="width:17%"></div></div></li>
+            <li><div class="flex justify-between mb-1"><span>Trocar/devolver</span><span class="text-ink-500">12%</span></div><div class="h-1.5 bg-ink-100 rounded-full"><div class="h-full bg-pink-400 rounded-full" style="width:12%"></div></div></li>
+            <li><div class="flex justify-between mb-1"><span>Outro</span><span class="text-ink-500">9%</span></div><div class="h-1.5 bg-ink-100 rounded-full"><div class="h-full bg-ink-300 rounded-full" style="width:9%"></div></div></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">
+        <div class="lg:col-span-2 bg-white border border-ink-100 rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="font-semibold">Conversas recentes</h2>
+            <button data-action="goto-inbox" class="text-sm text-brand-500 hover:underline">Ver todas →</button>
+          </div>
+          <table class="w-full text-sm">
+            <thead class="text-xs text-ink-500 uppercase">
+              <tr><th class="text-left font-medium pb-2">Cliente</th><th class="text-left font-medium">Última mensagem</th><th class="text-left font-medium">Status</th><th class="text-right font-medium">Há</th></tr>
+            </thead>
+            <tbody class="divide-y divide-ink-100" id="dashRecent"></tbody>
+          </table>
+        </div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5">
+          <h2 class="font-semibold mb-2">Saúde da IA</h2>
+          <p class="text-sm text-ink-500 mb-4">Como o seu bot está performando.</p>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-ink-100 rounded-lg p-3"><p class="text-xs text-ink-500">Confiança média</p><p class="text-xl font-semibold mt-1">92%</p></div>
+            <div class="bg-ink-100 rounded-lg p-3"><p class="text-xs text-ink-500">Resp. humanas</p><p class="text-xl font-semibold mt-1">8,2 / 10</p></div>
+            <div class="bg-ink-100 rounded-lg p-3"><p class="text-xs text-ink-500">Custo IA / conv.</p><p class="text-xl font-semibold mt-1">R$ 0,07</p></div>
+            <div class="bg-ink-100 rounded-lg p-3"><p class="text-xs text-ink-500">Bloqueios LGPD</p><p class="text-xl font-semibold mt-1">0</p></div>
+          </div>
+          <div class="mt-4 p-3 rounded-lg border border-amber-200 bg-amber-50 text-sm">
+            <p class="font-medium text-amber-700">Sugestão da semana</p>
+            <p class="text-amber-700 mt-1">Adicione um nó de "Recuperação de carrinho" para 47 clientes que iniciaram checkout e não fecharam.</p>
+            <button data-action="apply-suggestion" class="mt-2 text-amber-700 underline text-xs font-medium">Aplicar sugestão</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========== INBOX =========== -->
+    <section data-section="inbox" class="view hidden h-[calc(100vh-3.5rem)] flex">
+      <div class="w-80 border-r border-ink-100 bg-white flex flex-col">
+        <div class="p-4 border-b border-ink-100">
+          <div class="relative">
+            <input id="inboxSearch" class="w-full pl-9 pr-3 py-2 text-sm bg-ink-100 rounded-lg border-0 focus:outline-none focus:ring-2 ring-brand-500" placeholder="Buscar conversa..." />
+            <svg class="absolute left-3 top-2.5 text-ink-500" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </div>
+          <div class="flex gap-1 mt-3 text-xs" data-tabs="inbox-filter">
+            <button class="px-2 py-1 rounded-md bg-brand-500 text-white" data-filter="all">Todas</button>
+            <button class="px-2 py-1 rounded-md text-ink-500 hover:bg-ink-100" data-filter="bot">Bot</button>
+            <button class="px-2 py-1 rounded-md text-ink-500 hover:bg-ink-100" data-filter="human">Atendentes</button>
+            <button class="px-2 py-1 rounded-md text-ink-500 hover:bg-ink-100" data-filter="waiting">Esperando</button>
+          </div>
+        </div>
+        <div class="flex-1 overflow-y-auto scrollbar-thin" id="convList"></div>
+      </div>
+
+      <div class="flex-1 flex flex-col">
+        <div class="h-16 border-b border-ink-100 bg-white px-5 flex items-center gap-3">
+          <div id="convAvatar" class="w-10 h-10 rounded-full bg-gradient-to-br from-pink-400 to-purple-500 grid place-items-center text-white font-semibold">FL</div>
+          <div class="flex-1">
+            <p id="convName" class="font-semibold text-sm">Fernanda Lima</p>
+            <p id="convMeta" class="text-xs text-ink-500">+55 11 9 9876-5432 · Cliente desde Mar/2024 · 4 pedidos</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="convStatus" class="chip px-2 py-1 rounded-full bg-wa-50 text-wa-600 font-semibold">IA conduzindo</span>
+            <button data-action="take-over" class="px-3 py-1.5 text-sm rounded-lg border border-ink-300 hover:bg-ink-100">Assumir conversa</button>
+            <button data-action="conv-options" class="p-2 rounded-lg hover:bg-ink-100"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+          </div>
+        </div>
+
+        <div id="chatStream" class="flex-1 wa-bg p-6 overflow-y-auto scrollbar-thin"></div>
+
+        <!-- Composer -->
+        <div class="border-t border-ink-100 bg-white px-5 py-3">
+          <div class="flex items-center gap-2 text-xs text-ink-500 mb-2">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+            Sugestão da IA <span class="chip px-2 py-0.5 rounded-full bg-brand-50 text-brand-500 font-semibold">Confiança 94%</span>
+          </div>
+          <div class="flex items-end gap-2">
+            <textarea id="composer" class="flex-1 border border-ink-300 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 ring-brand-500 resize-none" rows="2"></textarea>
+            <button data-action="send-message" class="bg-brand-500 hover:bg-brand-600 text-white px-4 py-3 rounded-xl text-sm font-medium">Enviar</button>
+          </div>
+          <div class="flex items-center gap-2 mt-2 text-xs flex-wrap">
+            <button data-action="another-suggestion" class="text-ink-500 hover:text-brand-500">↻ Outra sugestão</button>
+            <button data-action="attach" class="text-ink-500 hover:text-brand-500">📎 Anexar</button>
+            <button data-action="apply-coupon" class="text-ink-500 hover:text-brand-500">🎁 Aplicar cupom</button>
+            <button data-action="generate-pix" class="text-ink-500 hover:text-brand-500">💳 Gerar link Pix</button>
+            <button data-action="send-test" class="ml-auto text-brand-500 font-medium hover:underline">Enviar teste para meu número →</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="w-72 border-l border-ink-100 bg-white p-5 hidden xl:block" id="customerPanel"></aside>
+    </section>
+
+    <!-- =========== FLOWS =========== -->
+    <section data-section="flows" class="view hidden">
+      <div class="px-6 pt-6">
+        <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+          <div>
+            <h1 class="text-2xl font-semibold tracking-tight">Construtor de fluxos</h1>
+            <p class="text-ink-500">Fluxo: <b id="flowName">Venda inteligente — E-commerce</b> · <span id="flowSaved">Salvo há 2 min</span></p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button data-action="flow-preview" class="px-3 py-2 text-sm border border-ink-300 rounded-lg bg-white hover:bg-ink-100">Pré-visualizar</button>
+            <button data-action="flow-versions" class="px-3 py-2 text-sm border border-ink-300 rounded-lg bg-white hover:bg-ink-100">Versões</button>
+            <button data-action="flow-publish" class="px-3 py-2 text-sm bg-wa-500 text-white rounded-lg hover:bg-wa-600 flex items-center gap-1">
+              <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              Publicar
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex h-[calc(100vh-11rem)]">
+        <aside class="w-60 bg-white border-y border-l border-ink-100 ml-6 rounded-l-2xl p-4 overflow-y-auto scrollbar-thin">
+          <p class="text-xs uppercase font-semibold text-ink-500 mb-3">Clique para adicionar</p>
+          <div class="space-y-2" id="nodePalette"></div>
+        </aside>
+        <div class="flex-1 relative flow-canvas border border-ink-100 mr-6 rounded-r-2xl overflow-auto" id="flowCanvas">
+          <svg class="absolute inset-0 pointer-events-none" width="2000" height="1400" id="flowSvg">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#1F4E79"/></marker>
+            </defs>
+            <g id="flowEdges"></g>
+          </svg>
+          <div id="flowNodes"></div>
+          <div class="absolute bottom-4 right-4 bg-white rounded-xl shadow-lg border border-ink-100 p-1 flex items-center gap-1 z-10">
+            <button data-action="zoom-out" class="p-2 hover:bg-ink-100 rounded-lg">−</button>
+            <span id="zoomLabel" class="text-sm text-ink-500 px-2">100%</span>
+            <button data-action="zoom-in" class="p-2 hover:bg-ink-100 rounded-lg">+</button>
+            <span class="border-l h-5 mx-1 border-ink-100"></span>
+            <button data-action="center-canvas" class="p-2 hover:bg-ink-100 rounded-lg" title="Centralizar">⌖</button>
+            <button data-action="toggle-mini" class="p-2 hover:bg-ink-100 rounded-lg">▦</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========== AI CONFIG =========== -->
+    <section data-section="ai" class="view hidden p-6">
+      <h1 class="text-2xl font-semibold tracking-tight mb-1">Configuração da IA</h1>
+      <p class="text-ink-500 mb-6">Defina como o seu bot pensa, fala e aprende.</p>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 space-y-4">
+          <div class="bg-white border border-ink-100 rounded-2xl p-5">
+            <h2 class="font-semibold mb-1">Persona</h2>
+            <p class="text-sm text-ink-500 mb-4">Como você quer que sua marca soe nas conversas?</p>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="block">
+                <span class="text-xs uppercase text-ink-500 font-semibold">Nome do bot</span>
+                <input id="aiBotName" class="w-full mt-1 px-3 py-2 border border-ink-300 rounded-lg" value="Camila — Especialista de Beleza" />
+              </label>
+              <label class="block">
+                <span class="text-xs uppercase text-ink-500 font-semibold">Idioma principal</span>
+                <select id="aiLanguage" class="w-full mt-1 px-3 py-2 border border-ink-300 rounded-lg">
+                  <option>Português (Brasil)</option><option>Português (Portugal)</option><option>Espanhol</option><option>Inglês</option>
+                </select>
+              </label>
+            </div>
+            <div class="mt-4">
+              <span class="text-xs uppercase text-ink-500 font-semibold">Tom de voz</span>
+              <div class="flex flex-wrap gap-2 mt-2" data-tabs="ai-tone">
+                <button class="chip px-3 py-1.5 rounded-full bg-brand-500 text-white" data-tone="acolhedor">Acolhedor 💖</button>
+                <button class="chip px-3 py-1.5 rounded-full bg-ink-100 text-ink-700" data-tone="formal">Formal</button>
+                <button class="chip px-3 py-1.5 rounded-full bg-ink-100 text-ink-700" data-tone="casual">Descontraído</button>
+                <button class="chip px-3 py-1.5 rounded-full bg-ink-100 text-ink-700" data-tone="fun">Divertido</button>
+                <button class="chip px-3 py-1.5 rounded-full bg-ink-100 text-ink-700" data-tone="tech">Técnico</button>
+                <button class="chip px-3 py-1.5 rounded-full bg-ink-100 text-ink-700" data-action="custom-tone">+ Personalizado</button>
+              </div>
+            </div>
+            <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <span class="text-xs uppercase text-ink-500 font-semibold">Formalidade</span>
+                <input id="sliderFormal" type="range" min="0" max="100" value="35" class="w-full mt-2" />
+                <div class="flex justify-between text-xs text-ink-500"><span>"Você"</span><span>"Senhor(a)"</span></div>
+              </div>
+              <div>
+                <span class="text-xs uppercase text-ink-500 font-semibold">Uso de emojis</span>
+                <input id="sliderEmoji" type="range" min="0" max="100" value="65" class="w-full mt-2" />
+                <div class="flex justify-between text-xs text-ink-500"><span>Nenhum</span><span>Bastante</span></div>
+              </div>
+              <div>
+                <span class="text-xs uppercase text-ink-500 font-semibold">Proatividade comercial</span>
+                <input id="sliderSales" type="range" min="0" max="100" value="80" class="w-full mt-2" />
+                <div class="flex justify-between text-xs text-ink-500"><span>Só responde</span><span>Sempre vende</span></div>
+              </div>
+            </div>
+            <div class="mt-4">
+              <span class="text-xs uppercase text-ink-500 font-semibold">Exemplos de "como sua marca escreve"</span>
+              <textarea id="brandExamples" rows="4" class="w-full mt-1 px-3 py-2 border border-ink-300 rounded-lg text-sm">"Oi linda, tudo bem? Acabou de chegar o lançamento de hidratante facial — quer que eu te conte os detalhes?"
+"Posso te enviar uma amostrinha junto com seu pedido?"
+"Maravilha! Já tô separando aqui pra você 💛"</textarea>
+            </div>
+            <div class="mt-4 flex justify-end">
+              <button data-action="save-persona" class="px-4 py-2 bg-brand-500 text-white rounded-lg text-sm font-medium hover:bg-brand-600">Salvar persona</button>
+            </div>
+          </div>
+
+          <div class="bg-white border border-ink-100 rounded-2xl p-5">
+            <h2 class="font-semibold mb-1">Base de conhecimento (RAG)</h2>
+            <p class="text-sm text-ink-500 mb-4">A IA consulta esses materiais antes de responder.</p>
+            <div id="kbDropZone" class="border-2 border-dashed border-ink-300 rounded-xl p-6 text-center text-ink-500 text-sm cursor-pointer hover:border-brand-500 hover:bg-brand-50 transition">
+              <p class="font-medium text-ink-700">Arraste arquivos PDF, DOCX, TXT ou clique aqui</p>
+              <p class="text-xs mt-1">Ou conecte com Notion, Google Drive, site público</p>
+              <button data-action="add-kb-url" class="mt-3 px-3 py-1.5 text-xs border border-ink-300 rounded-lg bg-white hover:bg-ink-100">+ Adicionar URL</button>
+            </div>
+            <ul id="kbList" class="mt-4 divide-y divide-ink-100 text-sm"></ul>
+          </div>
+
+          <div class="bg-white border border-ink-100 rounded-2xl p-5">
+            <h2 class="font-semibold mb-1">Guardrails (segurança)</h2>
+            <p class="text-sm text-ink-500 mb-4">Limites do que a IA pode ou não fazer.</p>
+            <div class="space-y-3 text-sm" id="guardrails">
+              <div class="flex items-center justify-between"><div><p class="font-medium">Avisar que é IA quando perguntado</p><p class="text-xs text-ink-500">Modo conservador — recomendado para LGPD</p></div><div class="toggle on" data-toggle="g1"></div></div>
+              <div class="flex items-center justify-between"><div><p class="font-medium">Bloquear tópicos sensíveis</p><p class="text-xs text-ink-500">Saúde, jurídico, financeiro fora do escopo</p></div><div class="toggle on" data-toggle="g2"></div></div>
+              <div class="flex items-center justify-between"><div><p class="font-medium">Mascarar PII na saída</p><p class="text-xs text-ink-500">Nunca devolve CPF/cartão em texto claro</p></div><div class="toggle on" data-toggle="g3"></div></div>
+              <div class="flex items-center justify-between"><div><p class="font-medium">Limite de desconto autônomo</p><p class="text-xs text-ink-500">IA pode oferecer até X% sem aprovação humana</p></div>
+                <select class="px-2 py-1 text-sm border border-ink-300 rounded-lg" data-setting="discount"><option value="15">Até 15%</option><option value="10">Até 10%</option><option value="5">Até 5%</option><option value="0">Sem desconto autônomo</option></select>
+              </div>
+              <div class="flex items-center justify-between"><div><p class="font-medium">Detectar frustração e transferir</p><p class="text-xs text-ink-500">Após 2 sinais de irritação, escala humano</p></div><div class="toggle on" data-toggle="g4"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-4">
+          <div class="bg-white border border-ink-100 rounded-2xl p-5">
+            <h2 class="font-semibold mb-1">Modelo de IA</h2>
+            <p class="text-sm text-ink-500 mb-4">Roteamento inteligente entre modelos.</p>
+            <div class="space-y-3 text-sm" id="aiModelGroup">
+              <label class="flex items-start gap-3 p-3 border border-brand-500 bg-brand-50 rounded-lg cursor-pointer">
+                <input type="radio" checked class="mt-1" name="ai_model" value="auto" />
+                <div><p class="font-medium">Auto (recomendado)</p><p class="text-xs text-ink-500">Roteia entre Claude Haiku 4.5 (volume) e Sonnet 4.6 (vendas complexas).</p></div>
+              </label>
+              <label class="flex items-start gap-3 p-3 border border-ink-100 rounded-lg cursor-pointer">
+                <input type="radio" class="mt-1" name="ai_model" value="fast" />
+                <div><p class="font-medium">Velocidade máxima</p><p class="text-xs text-ink-500">Sempre Haiku — respostas em &lt;1s, custo mínimo.</p></div>
+              </label>
+              <label class="flex items-start gap-3 p-3 border border-ink-100 rounded-lg cursor-pointer">
+                <input type="radio" class="mt-1" name="ai_model" value="premium" />
+                <div><p class="font-medium">Qualidade premium</p><p class="text-xs text-ink-500">Sempre Sonnet/GPT-4o. Para alto ticket.</p></div>
+              </label>
+              <label class="flex items-start gap-3 p-3 border border-ink-100 rounded-lg cursor-pointer">
+                <input type="radio" class="mt-1" name="ai_model" value="private" />
+                <div><p class="font-medium">Privado (auto-hospedado)</p><p class="text-xs text-ink-500">Llama 3 70B em infra própria. Apenas Enterprise.</p></div>
+              </label>
+            </div>
+            <div class="mt-4 p-3 bg-ink-100 rounded-lg text-xs text-ink-700">
+              💡 No último mês: 86% Haiku, 14% Sonnet. Custo médio: <b>R$ 0,07</b> por conversa.
+            </div>
+          </div>
+
+          <div class="bg-white border border-ink-100 rounded-2xl p-5">
+            <h2 class="font-semibold mb-1">Aprendizado contínuo</h2>
+            <p class="text-sm text-ink-500 mb-4">A IA aprende com as conversas reais.</p>
+            <div class="space-y-3 text-sm">
+              <div class="flex items-center justify-between"><p class="font-medium">Aprender com conversões</p><div class="toggle on" data-toggle="l1"></div></div>
+              <div class="flex items-center justify-between"><p class="font-medium">Sugerir melhorias semanalmente</p><div class="toggle on" data-toggle="l2"></div></div>
+              <div class="flex items-center justify-between"><p class="font-medium">Atualizar com tendências do setor</p><div class="toggle on" data-toggle="l3"></div></div>
+            </div>
+            <div class="mt-4 p-3 bg-wa-50 rounded-lg text-xs text-wa-600">
+              ✨ A IA encontrou 12 melhorias possíveis na última semana.
+              <button data-action="review-improvements" class="ml-1 underline font-semibold">Revisar</button>
+            </div>
+          </div>
+
+          <div class="bg-white border border-ink-100 rounded-2xl p-5">
+            <h2 class="font-semibold mb-3">Pré-visualização ao vivo</h2>
+            <div class="wa-bg rounded-xl p-3 space-y-2 text-[13px]" id="livePreview">
+              <div class="flex justify-end"><div class="wa-bubble-out p-2 rounded-xl shadow-sm max-w-[80%]">Oi! Tudo bom? 💛 Sou a Camila, virtual da loja. Posso te ajudar?</div></div>
+              <div class="flex"><div class="wa-bubble-in p-2 rounded-xl shadow-sm max-w-[80%]">Tem batom líquido?</div></div>
+              <div class="flex justify-end"><div class="wa-bubble-out p-2 rounded-xl shadow-sm max-w-[80%]">Tenho sim! Acabou de chegar a coleção nude. Quer que eu te mande as 3 mais pedidas?</div></div>
+            </div>
+            <button data-action="open-test-bot" class="mt-3 w-full text-sm bg-brand-500 hover:bg-brand-600 text-white rounded-lg py-2">Conversar com bot de teste</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========== INTEGRATIONS =========== -->
+    <section data-section="integrations" class="view hidden p-6">
+      <h1 class="text-2xl font-semibold tracking-tight mb-1">Integrações</h1>
+      <p class="text-ink-500 mb-6">Conecte o ConversaAI com suas ferramentas em um clique.</p>
+      <div class="flex gap-2 mb-4 text-sm flex-wrap" data-tabs="int-cat">
+        <button class="tab-btn active" data-cat="all">Todas</button>
+        <button class="tab-btn text-ink-500" data-cat="E-commerce">E-commerce</button>
+        <button class="tab-btn text-ink-500" data-cat="Pagamento">Pagamento</button>
+        <button class="tab-btn text-ink-500" data-cat="CRM">CRM</button>
+        <button class="tab-btn text-ink-500" data-cat="Agenda">Agenda</button>
+        <button class="tab-btn text-ink-500" data-cat="ERP">ERP</button>
+        <button class="tab-btn text-ink-500" data-cat="Comunicação">Comunicação</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" id="integrationsGrid"></div>
+    </section>
+
+    <!-- =========== ANALYTICS =========== -->
+    <section data-section="analytics" class="view hidden p-6">
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <div><h1 class="text-2xl font-semibold tracking-tight">Analytics</h1><p class="text-ink-500">Performance da plataforma em detalhes.</p></div>
+        <div class="flex gap-2">
+          <select class="px-3 py-2 text-sm border border-ink-300 rounded-lg bg-white"><option>Últimos 30 dias</option><option>Últimos 7 dias</option><option>Trimestre</option></select>
+          <button data-action="export-analytics" class="px-3 py-2 text-sm border border-ink-300 rounded-lg bg-white hover:bg-ink-100">Exportar CSV</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div class="bg-white border border-ink-100 rounded-2xl p-5"><p class="text-xs text-ink-500">Receita atribuída ao bot</p><p class="text-2xl font-semibold mt-1">R$ 312.840</p><p class="text-xs text-wa-600 mt-1">+22% vs período anterior</p></div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5"><p class="text-xs text-ink-500">CAC reduzido</p><p class="text-2xl font-semibold mt-1">−43%</p><p class="text-xs text-ink-500 mt-1">vs mídia paga sem chat</p></div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5"><p class="text-xs text-ink-500">Carrinhos recuperados</p><p class="text-2xl font-semibold mt-1">187</p><p class="text-xs text-ink-500 mt-1">R$ 41.220 recuperados</p></div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5"><p class="text-xs text-ink-500">NPS dos clientes finais</p><p class="text-2xl font-semibold mt-1">62</p><p class="text-xs text-wa-600 mt-1">Excelente</p></div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white border border-ink-100 rounded-2xl p-5"><h2 class="font-semibold mb-3">Funil de conversão</h2><canvas id="chartFunnel" height="160"></canvas></div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5"><h2 class="font-semibold mb-3">Custos vs receita (R$)</h2><canvas id="chartFin" height="160"></canvas></div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5 lg:col-span-2"><h2 class="font-semibold mb-3">Distribuição de mensagens por hora</h2><canvas id="chartHours" height="80"></canvas></div>
+      </div>
+    </section>
+
+    <!-- =========== CONTACTS =========== -->
+    <section data-section="contacts" class="view hidden p-6">
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <div><h1 class="text-2xl font-semibold tracking-tight">Clientes & contatos</h1><p class="text-ink-500">CRM unificado a partir das conversas.</p></div>
+        <div class="flex gap-2">
+          <button data-action="import-csv" class="px-3 py-2 text-sm border border-ink-300 rounded-lg bg-white">Importar CSV</button>
+          <button data-action="new-segment" class="px-3 py-2 text-sm bg-brand-500 text-white rounded-lg">+ Novo segmento</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-6">
+        <div class="bg-white border border-ink-100 rounded-2xl p-5"><p class="text-xs text-ink-500">Contatos ativos</p><p class="text-2xl font-semibold mt-1">12.840</p></div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5"><p class="text-xs text-ink-500">Clientes recorrentes</p><p class="text-2xl font-semibold mt-1">3.247</p></div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5"><p class="text-xs text-ink-500">Carrinhos abertos</p><p class="text-2xl font-semibold mt-1">182</p></div>
+        <div class="bg-white border border-ink-100 rounded-2xl p-5"><p class="text-xs text-ink-500">Aniversariantes (7d)</p><p class="text-2xl font-semibold mt-1">94</p></div>
+      </div>
+      <div class="bg-white border border-ink-100 rounded-2xl overflow-hidden">
+        <div class="p-4 flex items-center justify-between border-b border-ink-100 flex-wrap gap-3">
+          <div class="flex items-center gap-2 text-sm flex-wrap" data-tabs="seg">
+            <span class="font-medium">Segmentos:</span>
+            <button class="chip px-2 py-1 rounded-full bg-brand-500 text-white" data-seg="all">Todos</button>
+            <button class="chip px-2 py-1 rounded-full bg-ink-100 text-ink-700" data-seg="vip">VIP (LTV &gt; R$ 1k)</button>
+            <button class="chip px-2 py-1 rounded-full bg-ink-100 text-ink-700" data-seg="cart">Carrinho aberto</button>
+            <button class="chip px-2 py-1 rounded-full bg-ink-100 text-ink-700" data-seg="inactive">Inativos &gt; 90d</button>
+            <button class="chip px-2 py-1 rounded-full bg-ink-100 text-ink-700" data-seg="bday">Aniversariantes</button>
+          </div>
+          <input id="contactSearch" class="px-3 py-1.5 text-sm border border-ink-300 rounded-lg" placeholder="Buscar por nome..." />
+        </div>
+        <table class="w-full text-sm">
+          <thead class="text-xs text-ink-500 uppercase bg-ink-100">
+            <tr><th class="text-left p-3"><input type="checkbox" id="selectAll"/></th><th class="text-left p-3">Cliente</th><th class="text-left p-3">Tags</th><th class="text-left p-3">LTV</th><th class="text-left p-3">Última interação</th><th class="text-left p-3">Próxima ação</th></tr>
+          </thead>
+          <tbody class="divide-y divide-ink-100" id="contactsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- =========== PLANS =========== -->
+    <section data-section="plans" class="view hidden p-6">
+      <h1 class="text-2xl font-semibold tracking-tight mb-1">Planos & cobrança</h1>
+      <p class="text-ink-500 mb-6">Escolha o plano que escala junto com o seu negócio.</p>
+      <div class="bg-white border border-ink-100 rounded-2xl p-5 mb-6 flex items-center gap-4 flex-wrap">
+        <div class="flex-1 min-w-[200px]">
+          <p class="text-sm text-ink-500">Plano atual</p>
+          <p class="text-xl font-semibold">Pro · R$ 497/mês</p>
+          <p class="text-xs text-ink-500">Renova em 18 dias · 5.000 conversas/mês incluídas</p>
+        </div>
+        <div class="text-right">
+          <p class="text-xs text-ink-500">Uso atual</p>
+          <p class="text-xl font-semibold">2.180 / 5.000</p>
+          <div class="w-48 mt-1 h-2 bg-ink-100 rounded-full overflow-hidden ml-auto"><div class="h-full bg-brand-500" style="width:43.6%"></div></div>
+        </div>
+        <button data-action="manage-billing" class="ml-4 px-4 py-2 bg-brand-500 hover:bg-brand-600 text-white rounded-lg text-sm font-medium">Gerenciar assinatura</button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4" id="plansGrid"></div>
+      <div class="bg-white border border-ink-100 rounded-2xl p-5 mt-6">
+        <h2 class="font-semibold mb-3">Histórico de faturas</h2>
+        <table class="w-full text-sm">
+          <thead class="text-xs text-ink-500 uppercase"><tr><th class="text-left pb-2">Data</th><th class="text-left">Plano</th><th class="text-left">Valor</th><th class="text-left">Status</th><th class="text-right">Ação</th></tr></thead>
+          <tbody class="divide-y divide-ink-100">
+            <tr><td class="py-3">17/Abr/2026</td><td>Pro</td><td>R$ 497,00</td><td><span class="chip px-2 py-0.5 rounded-full bg-wa-50 text-wa-600">Pago</span></td><td class="text-right"><button data-action="download-invoice" data-id="0426" class="text-brand-500 hover:underline">Baixar PDF</button></td></tr>
+            <tr><td class="py-3">17/Mar/2026</td><td>Pro</td><td>R$ 497,00</td><td><span class="chip px-2 py-0.5 rounded-full bg-wa-50 text-wa-600">Pago</span></td><td class="text-right"><button data-action="download-invoice" data-id="0326" class="text-brand-500 hover:underline">Baixar PDF</button></td></tr>
+            <tr><td class="py-3">17/Fev/2026</td><td>Starter</td><td>R$ 197,00</td><td><span class="chip px-2 py-0.5 rounded-full bg-wa-50 text-wa-600">Pago</span></td><td class="text-right"><button data-action="download-invoice" data-id="0226" class="text-brand-500 hover:underline">Baixar PDF</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ====== TOAST CONTAINER ====== -->
+<div id="toasts" class="fixed bottom-6 right-6 space-y-2 z-50"></div>
+
+<!-- ====== MODAL HOST ====== -->
+<div id="modalHost"></div>
+
+<script>
+// ============== STATE ==============
+const STATE = {
+  currentView: 'dashboard',
+  whatsapp: {
+    connected: false,
+    number: '',          // ex: "+55 11 95146-0974"
+    rawDigits: ''        // só dígitos
+  },
+  testNumber: '+55 11 95146-0974', // número do usuário para testes
+  inboxFilter: 'all',
+  segment: 'all',
+  intCategory: 'all',
+  activeConv: 'fernanda',
+  zoom: 100,
+  flowVersion: 12,
+  conversations: [],
+  contacts: [],
+  guardrails: { g1:true,g2:true,g3:true,g4:true, l1:true,l2:true,l3:true },
+  ai: { model:'auto', tone:'acolhedor', formality:35, emoji:65, sales:80 },
+  integrations: [],
+  notifications: [
+    { t:'IA detectou padrão de carrinho abandonado', d:'47 carrinhos sem fluxo de recuperação', date:'Agora', read:false },
+    { t:'Pico de conversas detectado', d:'+38% das 18h às 22h ontem', date:'2h', read:false },
+    { t:'Atualização de modelo disponível', d:'Claude Sonnet 4.6 liberado para sua conta', date:'1d', read:true }
+  ]
+};
+
+// ============== HELPERS ==============
+const $ = (s, root=document) => root.querySelector(s);
+const $$ = (s, root=document) => Array.from(root.querySelectorAll(s));
+
+function toast(message, kind='info') {
+  const colors = { info:'bg-brand-500', success:'bg-wa-500', error:'bg-red-500', warn:'bg-amber-500' };
+  const el = document.createElement('div');
+  el.className = `toast ${colors[kind]} text-white px-4 py-3 rounded-xl shadow-lg max-w-sm text-sm flex items-start gap-2`;
+  el.innerHTML = `<span class="font-medium">${message}</span><button class="ml-auto opacity-70 hover:opacity-100" onclick="this.parentNode.remove()">×</button>`;
+  $('#toasts').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition='.3s'; setTimeout(()=>el.remove(), 300); }, 4200);
+}
+
+function modal(html, opts={}) {
+  const host = $('#modalHost');
+  const wrap = document.createElement('div');
+  wrap.className = 'fixed inset-0 modal-backdrop z-40 grid place-items-center p-4 modal-enter';
+  wrap.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-2xl w-full ${opts.size==='lg'?'max-w-3xl':'max-w-md'} max-h-[90vh] overflow-y-auto scrollbar-thin">
+      ${html}
+    </div>`;
+  host.appendChild(wrap);
+  wrap.addEventListener('click', e => { if (e.target === wrap) closeModal(); });
+  document.body.style.overflow = 'hidden';
+  return wrap;
+}
+function closeModal() {
+  $('#modalHost').innerHTML = '';
+  document.body.style.overflow = '';
+}
+
+// ============== NAV ==============
+$$('[data-view]').forEach(b => b.addEventListener('click', () => navigate(b.dataset.view)));
+function navigate(view) {
+  STATE.currentView = view;
+  $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === view));
+  $$('.view').forEach(s => s.classList.toggle('hidden', s.dataset.section !== view));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ============== WHATSAPP CONNECT FLOW ==============
+function renderWaStatus() {
+  const el = $('#waStatus');
+  if (STATE.whatsapp.connected) {
+    el.innerHTML = `
+      <div class="px-3 py-2 rounded-lg bg-wa-50 text-wa-600 text-xs flex items-start gap-2">
+        <span class="pulse-dot w-2 h-2 rounded-full bg-wa-500 mt-1 shrink-0"></span>
+        <div class="flex-1">
+          <p class="font-semibold">WhatsApp conectado</p>
+          <p>${STATE.whatsapp.number}</p>
+          <button data-action="manage-wa" class="underline mt-1 text-[11px]">Gerenciar</button>
+        </div>
+      </div>`;
+    $('#connectBanner')?.classList.add('hidden');
+  } else {
+    el.innerHTML = `
+      <button data-action="connect-whatsapp" class="w-full text-left px-3 py-2 rounded-lg bg-amber-50 text-amber-700 text-xs flex items-center gap-2 hover:bg-amber-100">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        WhatsApp não conectado · clique para conectar
+      </button>`;
+    $('#connectBanner')?.classList.remove('hidden');
+  }
+}
+
+function openWaConnect(step = 1) {
+  const stepBar = (n) => `
+    <div class="flex items-center justify-between mb-6">
+      ${[1,2,3].map(i => `
+        <div class="step ${i<n?'done':i===n?'active':'pending'} ${i<3?'flex-1':''}">
+          <span class="step-num">${i<n?'✓':i}</span>
+          <span class="text-xs hidden sm:inline">${['Número','Verificação','Pronto'][i-1]}</span>
+          ${i<3?`<div class="flex-1 h-px bg-ink-100 mx-2"></div>`:''}
+        </div>
+      `).join('')}
+    </div>`;
+
+  const header = `
+    <div class="p-6 pb-0">
+      <div class="flex items-start justify-between mb-2">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-xl bg-wa-50 grid place-items-center">
+            <svg width="26" height="26" fill="none" stroke="#00A884" stroke-width="2" viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>
+          </div>
+          <div>
+            <h3 class="font-semibold text-lg">Conectar WhatsApp Business</h3>
+            <p class="text-xs text-ink-500">Via 360dialog (BSP oficial Meta)</p>
+          </div>
+        </div>
+        <button onclick="closeModal()" class="text-ink-500 hover:text-ink-900 text-2xl leading-none">×</button>
+      </div>
+    </div>`;
+
+  const body = step === 1 ? stepNumber() :
+               step === 2 ? stepOTP() :
+               stepSuccess();
+
+  modal(header + `<div class="px-6 pb-6">${stepBar(step)}${body}</div>`, { size:'lg' });
+
+  // attach handlers per step
+  if (step === 1) attachStep1();
+  if (step === 2) attachStep2();
+  if (step === 3) attachStep3();
+}
+
+function stepNumber() {
+  return `
+    <div class="space-y-4">
+      <p class="text-sm text-ink-500">Informe o número de WhatsApp que será o canal de atendimento. Você receberá um código de 6 dígitos para validar a propriedade.</p>
+      <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800">
+        <b>Atenção:</b> use um número que <u>não esteja</u> ativo no WhatsApp comum. Após conectar, ele migra para WhatsApp Business API e não pode ser usado no app comum.
+      </div>
+      <label class="block">
+        <span class="text-xs uppercase font-semibold text-ink-500">Número (com DDD e país)</span>
+        <div class="mt-1 flex items-center border border-ink-300 rounded-lg overflow-hidden focus-within:ring-2 ring-brand-500">
+          <span class="px-3 py-2 bg-ink-100 text-sm font-medium border-r border-ink-300 flex items-center gap-2">🇧🇷 +55</span>
+          <input id="waNumberInput" class="flex-1 px-3 py-2 text-sm focus:outline-none" placeholder="(11) 95146-0974" />
+        </div>
+      </label>
+      <button data-action="use-test-number" class="text-sm text-brand-500 hover:underline">Usar meu número de teste (${STATE.testNumber})</button>
+      <div class="space-y-2 pt-2">
+        <label class="flex items-start gap-2 text-sm cursor-pointer"><input type="checkbox" id="waConsent1" class="mt-1"/><span>Confirmo que sou o titular ou tenho autorização do titular deste número.</span></label>
+        <label class="flex items-start gap-2 text-sm cursor-pointer"><input type="checkbox" id="waConsent2" class="mt-1"/><span>Aceito os <a class="text-brand-500 underline">Termos de Uso</a> e a <a class="text-brand-500 underline">Política de Privacidade</a> em conformidade com a LGPD.</span></label>
+      </div>
+      <div class="flex gap-2 pt-2">
+        <button onclick="closeModal()" class="flex-1 px-4 py-2.5 text-sm border border-ink-300 rounded-lg hover:bg-ink-100">Cancelar</button>
+        <button id="waContinue" class="flex-1 px-4 py-2.5 text-sm bg-wa-500 text-white rounded-lg hover:bg-wa-600 disabled:opacity-50 disabled:cursor-not-allowed" disabled>Enviar código por SMS</button>
+      </div>
+    </div>`;
+}
+function attachStep1() {
+  const input = $('#waNumberInput');
+  const btn = $('#waContinue');
+  const c1 = $('#waConsent1');
+  const c2 = $('#waConsent2');
+  function fmt(v) {
+    let d = v.replace(/\D/g, '').slice(0,11);
+    if (d.length > 2) d = '('+d.slice(0,2)+') '+d.slice(2);
+    if (d.length > 10) d = d.slice(0,10)+'-'+d.slice(10);
+    else if (d.length > 9) d = d.slice(0,9)+'-'+d.slice(9);
+    return d;
+  }
+  function check() {
+    const digits = input.value.replace(/\D/g,'');
+    btn.disabled = !(digits.length === 11 && c1.checked && c2.checked);
+  }
+  input.addEventListener('input', () => { input.value = fmt(input.value); check(); });
+  c1.addEventListener('change', check);
+  c2.addEventListener('change', check);
+  $('[data-action="use-test-number"]').addEventListener('click', () => {
+    input.value = '(11) 95146-0974';
+    c1.checked = true; c2.checked = true;
+    check();
+  });
+  btn.addEventListener('click', () => {
+    const digits = input.value.replace(/\D/g,'');
+    STATE.whatsapp.rawDigits = '55'+digits;
+    STATE.whatsapp.number = '+55 ' + input.value;
+    toast('SMS enviado para ' + STATE.whatsapp.number, 'info');
+    openWaConnect(2);
+  });
+}
+
+function stepOTP() {
+  return `
+    <div class="space-y-4">
+      <div class="text-center">
+        <p class="text-sm text-ink-500">Enviamos um código de 6 dígitos para</p>
+        <p class="font-semibold text-lg">${STATE.whatsapp.number}</p>
+      </div>
+      <div class="flex justify-center gap-2 pt-2" id="otpRow">
+        ${[1,2,3,4,5,6].map(i => `<input class="otp-input" maxlength="1" inputmode="numeric" data-otp="${i}" />`).join('')}
+      </div>
+      <div class="text-center text-xs text-ink-500">
+        <span id="otpHint">Não recebeu? <button data-action="resend-otp" class="text-brand-500 hover:underline">Reenviar</button></span>
+      </div>
+      <p class="text-center text-xs text-ink-500 italic">💡 Dica: digite <b>123456</b> nesta demo para validar.</p>
+      <div class="flex gap-2 pt-2">
+        <button onclick="openWaConnect(1)" class="flex-1 px-4 py-2.5 text-sm border border-ink-300 rounded-lg hover:bg-ink-100">Voltar</button>
+        <button id="otpVerify" class="flex-1 px-4 py-2.5 text-sm bg-wa-500 text-white rounded-lg hover:bg-wa-600 disabled:opacity-50" disabled>Verificar</button>
+      </div>
+    </div>`;
+}
+function attachStep2() {
+  const inputs = $$('#otpRow input');
+  inputs.forEach((el, idx) => {
+    el.addEventListener('input', () => {
+      el.value = el.value.replace(/\D/g,'').slice(0,1);
+      if (el.value && idx < inputs.length-1) inputs[idx+1].focus();
+      $('#otpVerify').disabled = inputs.some(i => !i.value);
+    });
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Backspace' && !el.value && idx>0) inputs[idx-1].focus();
+    });
+  });
+  inputs[0].focus();
+  $('[data-action="resend-otp"]').addEventListener('click', () => {
+    toast('Novo código enviado', 'info');
+  });
+  $('#otpVerify').addEventListener('click', () => {
+    const code = inputs.map(i=>i.value).join('');
+    if (code === '123456') {
+      // Show loading state
+      const wrap = $('#modalHost > div > div');
+      wrap.innerHTML = `
+        <div class="p-10 text-center space-y-4">
+          <div class="spinner mx-auto"></div>
+          <p class="font-medium">Conectando à Meta Cloud API...</p>
+          <p class="text-xs text-ink-500" id="connectStep">Validando credenciais 360dialog</p>
+        </div>`;
+      const steps = ['Validando credenciais 360dialog','Registrando webhook seguro','Sincronizando perfil comercial','Finalizando handshake com Meta'];
+      let i=0;
+      const t = setInterval(() => {
+        i++;
+        if (i < steps.length) $('#connectStep').textContent = steps[i];
+        else { clearInterval(t); openWaConnect(3); }
+      }, 700);
+    } else {
+      $('#otpHint').innerHTML = `<span class="text-red-500">Código incorreto.</span> <button data-action="resend-otp" class="text-brand-500 hover:underline">Reenviar</button>`;
+      inputs.forEach(i => i.value = '');
+      inputs[0].focus();
+      $('#otpVerify').disabled = true;
+    }
+  });
+}
+
+function stepSuccess() {
+  return `
+    <div class="space-y-4 text-center">
+      <div class="w-20 h-20 rounded-full bg-wa-50 grid place-items-center mx-auto">
+        <svg width="40" height="40" fill="none" stroke="#00A884" stroke-width="3" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <div>
+        <h3 class="font-semibold text-lg">Tudo certo!</h3>
+        <p class="text-ink-500 text-sm">Seu WhatsApp está conectado e pronto para conversar.</p>
+      </div>
+      <div class="bg-ink-100 rounded-xl p-4 text-left text-sm space-y-2">
+        <div class="flex justify-between"><span class="text-ink-500">Número</span><span class="font-medium">${STATE.whatsapp.number}</span></div>
+        <div class="flex justify-between"><span class="text-ink-500">BSP</span><span class="font-medium">360dialog · Meta Cloud API</span></div>
+        <div class="flex justify-between"><span class="text-ink-500">Status</span><span class="text-wa-600 font-medium">Ativo</span></div>
+        <div class="flex justify-between"><span class="text-ink-500">Webhook</span><span class="font-medium">https://api.conversaai.com/wa/...</span></div>
+      </div>
+      <p class="text-xs text-ink-500">Já adicionamos uma <b>conversa de teste</b> com o seu número na Inbox para você experimentar como o bot responde.</p>
+      <div class="flex gap-2 pt-2">
+        <button data-action="goto-inbox-test" class="flex-1 px-4 py-2.5 text-sm bg-brand-500 text-white rounded-lg hover:bg-brand-600">Ir para a Inbox</button>
+        <button onclick="closeModal()" class="px-4 py-2.5 text-sm border border-ink-300 rounded-lg hover:bg-ink-100">Fechar</button>
+      </div>
+    </div>`;
+}
+function attachStep3() {
+  // ATIVA o WhatsApp no estado
+  STATE.whatsapp.connected = true;
+  // injeta conversa de teste com o número informado
+  injectTestConversation();
+  renderWaStatus();
+  toast('🎉 WhatsApp ' + STATE.whatsapp.number + ' conectado!', 'success');
+  $('[data-action="goto-inbox-test"]').addEventListener('click', () => {
+    closeModal();
+    STATE.activeConv = 'yuarlem';
+    navigate('inbox');
+    renderInbox();
+  });
+}
+
+function injectTestConversation() {
+  const yuarlem = {
+    id:'yuarlem',
+    name:'Yuarlem (sua linha de teste)',
+    phone: STATE.whatsapp.number,
+    initial:'YG',
+    color:'from-brand-500 to-wa-500',
+    status:'IA',
+    last:'Linha de teste pronta!',
+    time:'agora',
+    unread:1,
+    isTest:true,
+    customer:{
+      meta: STATE.whatsapp.number + ' · Teste interno · Conectado agora',
+      ltv:'—',
+      tags:['linha de teste','dono da conta'],
+      stage:'Sandbox'
+    },
+    messages: [
+      { from:'system', text:'Conexão estabelecida com sucesso · ' + STATE.whatsapp.number },
+      { from:'in', text:'Oi, tudo certo? Estou testando se o bot está respondendo bem.', time:'agora' },
+      { from:'out', text:`Tudo ótimo, Yuarlem! 👋 Sou a assistente do ConversaAI rodando no número ${STATE.whatsapp.number}. Posso responder dúvidas, mostrar produtos, gerar Pix e o que mais você configurar nos fluxos.`, time:'agora' },
+      { from:'out', text:'Quer que eu rode o teste padrão de venda? Vou simular um cliente perguntando preço e fechando compra com você como vendedor virtual.', time:'agora' }
+    ]
+  };
+  // remove duplicada se existir
+  STATE.conversations = STATE.conversations.filter(c => c.id !== 'yuarlem');
+  STATE.conversations.unshift(yuarlem);
+  $('#navInboxBadge').textContent = (parseInt($('#navInboxBadge').textContent) + 1);
+}
+
+// ============== INBOX ==============
+function seedConversations() {
+  STATE.conversations = [
+    { id:'fernanda', name:'Fernanda Lima', phone:'+55 11 9 9876-5432', initial:'FL', color:'from-pink-400 to-purple-500', status:'IA', last:'Posso pagar com Pix? Quanto fica à vista?', time:'2m', unread:1,
+      customer:{ meta:'+55 11 9 9876-5432 · Cliente desde Mar/2024 · 4 pedidos', ltv:'R$ 612', tags:['VIP','vitamina c','pele oleosa','Pix'], stage:'Negociando preço' },
+      messages: [
+        { from:'in', text:'Oi, tudo bem? Vi o anúncio do sérum facial. Ele serve pra pele oleosa? 💁‍♀️', time:'10:42' },
+        { from:'out', text:'Oi Fernanda, tudo ótimo por aqui! 😊 O Sérum Vitamina C 20% é um dos nossos campeões pra pele oleosa.', time:'10:42' },
+        { from:'out', text:'Quer que eu te mande as 2 opções que combinam com seu tipo de pele?', time:'10:42' },
+        { from:'in', text:'Manda sim! Quanto fica os dois?', time:'10:43' },
+        { from:'out', text:'Os dois juntos saem por R$ 199,80. No Pix com 10% de desconto fica R$ 179,82. Posso gerar o link? 💳', time:'10:43' },
+        { from:'in', text:'Posso pagar com Pix? Quanto fica à vista?', time:'10:44' },
+        { from:'typing' }
+      ]
+    },
+    { id:'carlos', name:'Carlos R.', phone:'+55 21 9 8123-4567', initial:'CR', color:'from-blue-400 to-indigo-500', status:'IA', last:'Tem desconto no kit completo?', time:'9m', unread:0,
+      customer:{ meta:'+55 21 9 8123-4567 · Cliente recorrente', ltv:'R$ 280', tags:['Negociando'], stage:'Avaliando kit' },
+      messages: [
+        { from:'in', text:'Oi! Tem desconto no kit completo?', time:'10:35' },
+        { from:'out', text:'Tenho sim Carlos! Comprando o kit (4 itens) sai com 15% off. Aplicado fica R$ 256.', time:'10:35' }
+      ]
+    },
+    { id:'beatriz', name:'Beatriz N.', phone:'+55 31 9 7000-1111', initial:'BN', color:'from-emerald-400 to-teal-500', status:'Resolvido', last:'Onde meu pedido tá? #84120', time:'14m', unread:0,
+      customer:{ meta:'Pedido #84120 entregue ontem', ltv:'R$ 188', tags:['Pós-venda'], stage:'Resolvido' },
+      messages: [
+        { from:'in', text:'Onde meu pedido tá? #84120', time:'10:30' },
+        { from:'out', text:'Beatriz, seu pedido #84120 saiu para entrega às 8h17 hoje. Previsão de entrega até 18h. 🚚', time:'10:30' }
+      ]
+    },
+    { id:'pedro', name:'Pedro Augusto', phone:'+55 51 9 8888-2233', initial:'PA', color:'from-amber-400 to-orange-500', status:'Humano', last:'Quero falar com humano', time:'22m', unread:2,
+      customer:{ meta:'Frustração detectada · escalado p/ atendente', ltv:'R$ 89', tags:['Insatisfeito'], stage:'Em humano' },
+      messages: [
+        { from:'in', text:'Já tô há 20 min esperando, isso é um absurdo!', time:'10:22' },
+        { from:'system', text:'IA detectou frustração — escalado para atendente Camila' }
+      ]
+    },
+    { id:'ana', name:'Ana Paula', phone:'+55 11 9 5544-3322', initial:'AP', color:'from-rose-400 to-pink-500', status:'IA', last:'Esqueci o cupom 😅', time:'31m', unread:0,
+      customer:{ meta:'Cliente VIP · 7 pedidos', ltv:'R$ 2.180', tags:['VIP','Promo'], stage:'Recompra' },
+      messages: [
+        { from:'in', text:'Esqueci o cupom 😅', time:'10:13' },
+        { from:'out', text:'Sem stress! Apliquei BEMVINDA10 pra você no checkout 💛', time:'10:13' }
+      ]
+    },
+    { id:'joao', name:'João V.', phone:'+55 62 9 1234-5566', initial:'JV', color:'from-cyan-400 to-blue-500', status:'IA', last:'Faz entrega em Goiânia?', time:'48m', unread:1,
+      customer:{ meta:'Goiânia/GO · Novo lead', ltv:'R$ 0', tags:['Novo'], stage:'Descoberta' },
+      messages: [
+        { from:'in', text:'Faz entrega em Goiânia?', time:'09:56' },
+        { from:'out', text:'Fazemos sim, João! Para Goiânia o frete fica R$ 18,90 e chega em 4 dias úteis.', time:'09:57' }
+      ]
+    },
+    { id:'marina', name:'Marina S.', phone:'+55 41 9 4040-2020', initial:'MS', color:'from-fuchsia-400 to-pink-500', status:'Resolvido', last:'Recebi! Adoreiii ❤️', time:'1h', unread:0,
+      customer:{ meta:'Embaixadora oficial', ltv:'R$ 4.220', tags:['Embaixadora'], stage:'NPS' },
+      messages: [
+        { from:'in', text:'Recebi! Adoreiii ❤️', time:'09:44' },
+        { from:'out', text:'Aaaai que bom Marina!! Posta pra gente quando puder, beijos 💛', time:'09:45' }
+      ]
+    },
+    { id:'daniela', name:'Daniela R.', phone:'+55 81 9 3232-5454', initial:'DR', color:'from-violet-400 to-purple-500', status:'IA', last:'O batom é matte mesmo?', time:'1h', unread:0, customer:{meta:'Pele mista', ltv:'R$ 380', tags:['Pele mista'], stage:'Dúvida'}, messages:[{from:'in',text:'O batom é matte mesmo?',time:'09:40'},{from:'out',text:'É sim, Daniela! Matte com toque cremoso, dura cerca de 8h.',time:'09:40'}]},
+    { id:'renato', name:'Renato F.', phone:'+55 11 9 6666-7777', initial:'RF', color:'from-red-400 to-rose-500', status:'Humano', last:'Quero cancelar o pedido', time:'2h', unread:0, customer:{meta:'Pedido #84118',ltv:'R$ 520',tags:['Cancelamento'],stage:'Em humano'}, messages:[{from:'in',text:'Quero cancelar o pedido',time:'08:30'},{from:'system',text:'Transferido para humano (política da loja)'}]},
+    { id:'talita', name:'Talita L.', phone:'+55 11 9 1122-3344', initial:'TL', color:'from-lime-400 to-green-500', status:'Resolvido', last:'Aqui é cliente fiel hahaha', time:'2h', unread:0, customer:{meta:'12 pedidos',ltv:'R$ 3.100',tags:['Fã da marca'],stage:'NPS'}, messages:[{from:'in',text:'Aqui é cliente fiel hahaha',time:'08:15'},{from:'out',text:'E a gente ama isso! 🥰',time:'08:15'}]}
+  ];
+}
+
+function renderInbox() {
+  const list = $('#convList');
+  const filtered = STATE.conversations.filter(c => {
+    if (STATE.inboxFilter === 'all') return true;
+    if (STATE.inboxFilter === 'bot') return c.status === 'IA';
+    if (STATE.inboxFilter === 'human') return c.status === 'Humano';
+    if (STATE.inboxFilter === 'waiting') return c.status === 'IA' && c.unread > 0;
+  });
+  const search = ($('#inboxSearch')?.value || '').toLowerCase();
+  const filteredS = filtered.filter(c => c.name.toLowerCase().includes(search) || c.last.toLowerCase().includes(search));
+  list.innerHTML = filteredS.map(c => `
+    <div class="flex items-center gap-3 px-4 py-3 cursor-pointer border-b border-ink-100 ${STATE.activeConv===c.id?'bg-brand-50':''} hover:bg-ink-100" data-conv-id="${c.id}">
+      <div class="w-10 h-10 rounded-full bg-gradient-to-br ${c.color} grid place-items-center text-white text-xs font-semibold shrink-0">${c.initial}</div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center justify-between"><p class="text-sm font-medium truncate ${c.isTest?'text-brand-500':''}">${c.name}</p><span class="text-[11px] text-ink-500 shrink-0 ml-2">${c.time}</span></div>
+        <div class="flex items-center justify-between"><p class="text-xs text-ink-500 truncate pr-2">${c.last}</p>${c.unread?`<span class="text-[10px] bg-wa-500 text-white px-1.5 rounded-full font-bold shrink-0">${c.unread}</span>`:''}</div>
+        <div class="mt-1"><span class="chip px-1.5 py-0.5 rounded-full ${c.status==='IA'?'bg-brand-50 text-brand-500':c.status==='Humano'?'bg-pink-50 text-pink-600':'bg-wa-50 text-wa-600'} font-semibold">${c.status}</span>${c.isTest?`<span class="chip ml-1 px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-semibold">TESTE</span>`:''}</div>
+      </div>
+    </div>`).join('');
+  list.querySelectorAll('[data-conv-id]').forEach(el => el.addEventListener('click', () => {
+    STATE.activeConv = el.dataset.convId;
+    el.querySelector('span.bg-wa-500')?.remove();
+    const c = STATE.conversations.find(x => x.id === STATE.activeConv);
+    if (c) c.unread = 0;
+    renderInbox(); renderConvHeader(); renderChat(); renderCustomerPanel();
+  }));
+}
+
+function renderConvHeader() {
+  const c = STATE.conversations.find(x => x.id === STATE.activeConv);
+  if (!c) return;
+  $('#convAvatar').className = `w-10 h-10 rounded-full bg-gradient-to-br ${c.color} grid place-items-center text-white font-semibold`;
+  $('#convAvatar').textContent = c.initial;
+  $('#convName').textContent = c.name;
+  $('#convMeta').textContent = c.customer.meta;
+  $('#convStatus').textContent = c.status === 'IA' ? 'IA conduzindo' : c.status === 'Humano' ? 'Humano' : 'Resolvida';
+  $('#convStatus').className = 'chip px-2 py-1 rounded-full ' + (c.status==='IA'?'bg-wa-50 text-wa-600':c.status==='Humano'?'bg-pink-50 text-pink-600':'bg-brand-50 text-brand-500') + ' font-semibold';
+  $('#composer').value = c.id === 'fernanda'
+    ? 'É isso aí! Já fica em R$ 179,82 no Pix com 10% de desconto. Te envio o link agora ou prefere parcelar no cartão?'
+    : c.id === 'yuarlem'
+    ? 'Bot ativo e pronto. Manda qualquer coisa que eu respondo!'
+    : 'Como posso te ajudar?';
+}
+
+function renderChat() {
+  const c = STATE.conversations.find(x => x.id === STATE.activeConv);
+  const stream = $('#chatStream');
+  if (!c) { stream.innerHTML = ''; return; }
+  stream.innerHTML = `<div class="max-w-2xl mx-auto space-y-3">
+    <div class="text-center"><span class="chip text-xs px-3 py-1 bg-white/70 rounded-full text-ink-500">${c.isTest?'Conversa de teste':'Hoje'}</span></div>
+    ${c.messages.map(m => {
+      if (m.from === 'system') return `<div class="text-center"><span class="chip text-[11px] px-3 py-1 bg-amber-50 text-amber-700 rounded-full">${m.text}</span></div>`;
+      if (m.from === 'typing') return `<div class="flex"><div class="bg-white/80 max-w-fit px-3 py-2 rounded-full shadow-sm typing"><span></span><span></span><span></span></div></div>`;
+      const align = m.from === 'in' ? 'flex' : 'flex justify-end';
+      const bubble = m.from === 'in' ? 'wa-bubble-in' : 'wa-bubble-out';
+      return `<div class="${align}"><div class="${bubble} max-w-md p-3 rounded-2xl shadow-sm text-[14px]">${m.text}<p class="text-[11px] text-ink-500 mt-1 text-right">${m.time||''} ${m.from==='out'?'✓✓':''}</p></div></div>`;
+    }).join('')}
+  </div>`;
+  stream.scrollTop = stream.scrollHeight;
+}
+
+function renderCustomerPanel() {
+  const c = STATE.conversations.find(x => x.id === STATE.activeConv);
+  const panel = $('#customerPanel');
+  if (!c) { panel.innerHTML = ''; return; }
+  panel.innerHTML = `
+    <p class="text-xs uppercase font-semibold text-ink-500 mb-3">Cliente</p>
+    <div class="text-center mb-4">
+      <div class="w-16 h-16 rounded-full bg-gradient-to-br ${c.color} grid place-items-center text-white text-xl font-semibold mx-auto">${c.initial}</div>
+      <p class="font-semibold mt-2">${c.name}</p>
+      <p class="text-xs text-ink-500">${c.phone}</p>
+    </div>
+    <div class="space-y-3 text-sm">
+      <div><p class="text-xs uppercase font-semibold text-ink-500 mb-1">Histórico</p><div class="border border-ink-100 rounded-lg p-2.5"><p class="font-medium">LTV ${c.customer.ltv}</p><p class="text-xs text-ink-500">${c.customer.meta}</p></div></div>
+      <div><p class="text-xs uppercase font-semibold text-ink-500 mb-1">Tags (IA)</p><div class="flex flex-wrap gap-1">${c.customer.tags.map(t=>`<span class="chip px-2 py-0.5 rounded-full bg-ink-100 text-ink-700">${t}</span>`).join('')}</div></div>
+      <div><p class="text-xs uppercase font-semibold text-ink-500 mb-1">Etapa do funil</p><div class="flex items-center gap-2 text-xs"><span class="w-2 h-2 rounded-full bg-wa-500"></span> ${c.customer.stage}</div></div>
+      <div><p class="text-xs uppercase font-semibold text-ink-500 mb-1">Notas internas</p><textarea class="w-full text-xs p-2 border border-ink-300 rounded-lg" rows="2" placeholder="Adicione uma nota..."></textarea></div>
+    </div>`;
+}
+
+// Filter + search inbox
+$$('[data-tabs="inbox-filter"] [data-filter]').forEach(b => b.addEventListener('click', () => {
+  STATE.inboxFilter = b.dataset.filter;
+  $$('[data-tabs="inbox-filter"] button').forEach(x => { x.classList.remove('bg-brand-500','text-white'); x.classList.add('text-ink-500'); });
+  b.classList.add('bg-brand-500','text-white'); b.classList.remove('text-ink-500');
+  renderInbox();
+}));
+document.addEventListener('input', e => { if (e.target?.id === 'inboxSearch') renderInbox(); });
+
+// Composer + actions
+function getActiveConv() { return STATE.conversations.find(x => x.id === STATE.activeConv); }
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-action]');
+  if (!t) return;
+  const action = t.dataset.action;
+  const c = getActiveConv();
+  switch(action) {
+    case 'connect-whatsapp': openWaConnect(1); break;
+    case 'manage-wa':
+      modal(`<div class="p-6 space-y-4">
+        <div class="flex justify-between items-center"><h3 class="font-semibold text-lg">Gerenciar WhatsApp</h3><button onclick="closeModal()" class="text-2xl leading-none">×</button></div>
+        <div class="bg-ink-100 rounded-lg p-3 text-sm space-y-1">
+          <p><b>Número:</b> ${STATE.whatsapp.number}</p>
+          <p><b>Status:</b> <span class="text-wa-600">Ativo · 24h online</span></p>
+          <p><b>Mensagens hoje:</b> 187 enviadas / 134 recebidas</p>
+          <p><b>Quality rating:</b> Verde (alto)</p>
+        </div>
+        <div class="space-y-2">
+          <button class="w-full text-left px-3 py-2 border border-ink-300 rounded-lg hover:bg-ink-100 text-sm" onclick="toast('Foto e nome do perfil atualizados','success'); closeModal()">📷 Editar perfil comercial</button>
+          <button class="w-full text-left px-3 py-2 border border-ink-300 rounded-lg hover:bg-ink-100 text-sm" onclick="toast('Templates HSM enviados para Meta','info'); closeModal()">📩 Gerenciar templates HSM</button>
+          <button class="w-full text-left px-3 py-2 border border-red-200 text-red-600 rounded-lg hover:bg-red-50 text-sm" onclick="confirmDisconnect()">🔌 Desconectar número</button>
+        </div>
+      </div>`);
+      break;
+    case 'goto-inbox':
+    case 'goto-inbox-test': closeModal(); navigate('inbox'); break;
+    case 'send-message': sendComposerMessage(); break;
+    case 'another-suggestion':
+      $('#composer').value = c?.id === 'fernanda'
+        ? 'Claro! No Pix dou 10% de desconto e fica R$ 179,82. Quer que eu já gere o link aqui?'
+        : 'Posso te ajudar com mais alguma coisa?';
+      toast('Nova sugestão da IA gerada','info'); break;
+    case 'attach':
+      modal(`<div class="p-6 space-y-3"><h3 class="font-semibold">Anexar arquivo</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <button class="p-4 border border-ink-300 rounded-lg hover:bg-ink-100" onclick="toast('Câmera não disponível na demo','warn'); closeModal()">📷 Foto</button>
+          <button class="p-4 border border-ink-300 rounded-lg hover:bg-ink-100" onclick="toast('Documento anexado','success'); closeModal()">📄 Documento</button>
+          <button class="p-4 border border-ink-300 rounded-lg hover:bg-ink-100" onclick="toast('Localização anexada','success'); closeModal()">📍 Localização</button>
+          <button class="p-4 border border-ink-300 rounded-lg hover:bg-ink-100" onclick="toast('Contato anexado','success'); closeModal()">👤 Contato</button>
+        </div></div>`); break;
+    case 'apply-coupon':
+      modal(`<div class="p-6 space-y-3"><div class="flex justify-between items-center"><h3 class="font-semibold">Aplicar cupom</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+        <div class="space-y-2 text-sm">
+          ${['BEMVINDA10 (10% off)','VOLTOUPRACASA (15% off · clientes inativos)','FRETE10 (frete grátis)','KIT15 (15% off em kits)'].map(c =>
+            `<button class="w-full text-left px-3 py-2 border border-ink-300 rounded-lg hover:bg-brand-50 hover:border-brand-500" onclick="applyCoupon('${c.split(' ')[0]}')">${c}</button>`).join('')}
+        </div></div>`); break;
+    case 'generate-pix':
+      modal(`<div class="p-6 space-y-4"><div class="flex justify-between items-center"><h3 class="font-semibold">Gerar link Pix</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+        <label class="block text-sm"><span class="text-xs uppercase font-semibold text-ink-500">Valor</span><input id="pixAmount" type="text" value="R$ 179,82" class="w-full mt-1 px-3 py-2 border border-ink-300 rounded-lg"/></label>
+        <label class="block text-sm"><span class="text-xs uppercase font-semibold text-ink-500">Descrição</span><input value="Sérum Vitamina C + Tônico Retinol" class="w-full mt-1 px-3 py-2 border border-ink-300 rounded-lg"/></label>
+        <label class="block text-sm"><span class="text-xs uppercase font-semibold text-ink-500">Expiração</span><select class="w-full mt-1 px-3 py-2 border border-ink-300 rounded-lg"><option>30 minutos</option><option>1 hora</option><option>24 horas</option></select></label>
+        <div class="flex gap-2"><button onclick="closeModal()" class="flex-1 px-4 py-2 border border-ink-300 rounded-lg">Cancelar</button><button class="flex-1 px-4 py-2 bg-wa-500 text-white rounded-lg" onclick="sendPix()">Enviar link no chat</button></div>
+      </div>`); break;
+    case 'send-test': sendTestToOwner(); break;
+    case 'take-over':
+      if (!c) return;
+      c.status = 'Humano';
+      c.messages.push({from:'system', text:'Você assumiu a conversa · IA pausada'});
+      renderInbox(); renderConvHeader(); renderChat();
+      toast('Você assumiu a conversa','success'); break;
+    case 'conv-options':
+      modal(`<div class="p-6 space-y-2"><h3 class="font-semibold mb-2">Opções da conversa</h3>
+        ${['📌 Fixar conversa','🏷 Adicionar tag','🔇 Silenciar','🚫 Bloquear cliente','📤 Exportar histórico'].map(o =>
+          `<button class="w-full text-left px-3 py-2 hover:bg-ink-100 rounded-lg text-sm" onclick="toast('${o.slice(2)}: ação registrada','info'); closeModal()">${o}</button>`).join('')}
+      </div>`); break;
+    case 'apply-suggestion':
+      toast('Fluxo "Recuperação de carrinho" criado e ativado','success');
+      navigate('flows'); break;
+    case 'new-flow': openNewFlowModal(); break;
+    case 'export-report':
+      toast('Gerando relatório...', 'info');
+      setTimeout(()=>toast('Relatório exportado para CSV','success'), 1200); break;
+    case 'export-analytics':
+      toast('Gerando CSV com 30 dias de dados...', 'info');
+      setTimeout(()=>toast('Download iniciado','success'), 1000); break;
+    case 'open-test-bot': openTestBot(); break;
+    case 'open-notifications': openNotifications(); break;
+    case 'open-profile': openProfile(); break;
+    case 'open-docs': window.open('about:blank','_blank'); toast('Documentação abriria em nova aba','info'); break;
+    case 'workspace-menu':
+      modal(`<div class="p-4 space-y-1 text-sm"><h3 class="font-semibold mb-2 px-2">Trocar workspace</h3>
+        ${['Loja Camila Cosméticos','Studio Beauty','Clínica Saúde+','+ Criar workspace'].map(w =>
+          `<button class="w-full text-left px-3 py-2 hover:bg-ink-100 rounded-lg" onclick="toast('Trocou para: ${w}','info'); closeModal()">${w}</button>`).join('')}</div>`); break;
+    case 'flow-preview': openFlowPreview(); break;
+    case 'flow-versions': openFlowVersions(); break;
+    case 'flow-publish':
+      toast('Publicando fluxo...', 'info');
+      setTimeout(()=>{ STATE.flowVersion++; toast('Fluxo v'+STATE.flowVersion+' publicado para o número '+(STATE.whatsapp.number||'(sem número)'),'success'); $('#flowSaved').textContent='Publicado agora'; }, 900); break;
+    case 'zoom-in': STATE.zoom = Math.min(150, STATE.zoom+10); applyZoom(); break;
+    case 'zoom-out': STATE.zoom = Math.max(50, STATE.zoom-10); applyZoom(); break;
+    case 'center-canvas': $('#flowCanvas').scrollTo({left:0,top:0,behavior:'smooth'}); toast('Canvas centralizado','info'); break;
+    case 'toggle-mini': toast('Mini-mapa ativado','info'); break;
+    case 'add-kb-url': addKbItem('url'); break;
+    case 'review-improvements':
+      modal(`<div class="p-6 space-y-4"><div class="flex justify-between items-center"><h3 class="font-semibold text-lg">Sugestões de melhoria</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+        <ul class="space-y-2 text-sm">${[
+          'Adicionar resposta rápida para "qual valor do frete?"',
+          'Treinar IA com 12 conversas que converteram em compra',
+          'Reduzir uso de emojis em conversas iniciadas após 22h',
+          'Criar fluxo de pós-venda para clientes VIP',
+          'Refinar resposta de troca/devolução (33% sem resolução)'
+        ].map(s=>`<li class="flex items-center gap-2 p-2 border border-ink-100 rounded-lg"><span class="flex-1">${s}</span><button class="px-2 py-1 text-xs bg-wa-500 text-white rounded-md" onclick="this.textContent='✓ Aplicada'; this.classList.replace('bg-wa-500','bg-ink-300')">Aplicar</button></li>`).join('')}</ul></div>`,{size:'lg'}); break;
+    case 'save-persona':
+      toast('Persona salva e aplicada nas próximas conversas','success'); break;
+    case 'custom-tone':
+      modal(`<div class="p-6 space-y-3"><h3 class="font-semibold">Tom personalizado</h3><textarea rows="4" class="w-full p-3 border border-ink-300 rounded-lg" placeholder="Descreva o tom em palavras: ex. 'Como uma amiga próxima que entende muito de moda'..."></textarea><div class="flex gap-2"><button onclick="closeModal()" class="flex-1 px-4 py-2 border border-ink-300 rounded-lg">Cancelar</button><button class="flex-1 px-4 py-2 bg-brand-500 text-white rounded-lg" onclick="toast('Tom personalizado salvo','success'); closeModal()">Salvar</button></div></div>`); break;
+    case 'manage-billing':
+      modal(`<div class="p-6 space-y-3"><div class="flex justify-between items-center"><h3 class="font-semibold">Gerenciar assinatura</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+        <div class="space-y-2 text-sm">
+          ${['💳 Atualizar cartão de crédito','📅 Trocar data de cobrança','📈 Fazer upgrade do plano','📉 Reduzir plano','🔻 Cancelar assinatura'].map(o =>
+            `<button class="w-full text-left px-3 py-2 border border-ink-300 rounded-lg hover:bg-ink-100" onclick="toast('${o.slice(2)}: aberto fluxo correspondente','info'); closeModal()">${o}</button>`).join('')}
+        </div></div>`); break;
+    case 'download-invoice':
+      toast('Fatura ' + t.dataset.id + ' baixada (simulado)','success'); break;
+    case 'import-csv':
+      modal(`<div class="p-6 space-y-3"><div class="flex justify-between items-center"><h3 class="font-semibold">Importar contatos</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+        <div class="border-2 border-dashed border-ink-300 rounded-xl p-8 text-center text-sm text-ink-500">Arraste o CSV aqui ou clique para selecionar</div>
+        <p class="text-xs text-ink-500">Cabeçalhos esperados: nome, telefone, email, tags</p>
+        <button class="w-full px-4 py-2 bg-brand-500 text-white rounded-lg" onclick="toast('CSV importado: 348 contatos','success'); closeModal()">Importar exemplo (348 contatos)</button>
+      </div>`); break;
+    case 'new-segment':
+      modal(`<div class="p-6 space-y-3"><div class="flex justify-between items-center"><h3 class="font-semibold">Novo segmento</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+        <label class="block text-sm"><span class="text-xs uppercase font-semibold text-ink-500">Nome</span><input class="w-full mt-1 px-3 py-2 border border-ink-300 rounded-lg" placeholder="Ex: Compraram nos últimos 30 dias"/></label>
+        <label class="block text-sm"><span class="text-xs uppercase font-semibold text-ink-500">Regras</span>
+          <div class="space-y-2 mt-1"><div class="flex gap-2"><select class="px-2 py-1 border border-ink-300 rounded-lg flex-1"><option>LTV</option><option>Última compra</option><option>Tag</option></select><select class="px-2 py-1 border border-ink-300 rounded-lg"><option>&gt;</option><option>&lt;</option><option>=</option></select><input class="px-2 py-1 border border-ink-300 rounded-lg flex-1" value="1000"/></div></div>
+        </label>
+        <button class="w-full px-4 py-2 bg-brand-500 text-white rounded-lg" onclick="toast('Segmento criado','success'); closeModal()">Criar segmento</button>
+      </div>`); break;
+    default: break;
+  }
+});
+
+window.applyCoupon = function(code) {
+  const c = getActiveConv();
+  if (!c) return;
+  c.messages.push({ from:'out', text:`🎁 Cupom <b>${code}</b> aplicado para você! Já está disponível no seu carrinho.`, time:'agora' });
+  renderChat(); closeModal(); toast('Cupom '+code+' enviado no chat','success');
+};
+
+window.sendPix = function() {
+  const c = getActiveConv();
+  if (!c) return;
+  const value = $('#pixAmount').value || 'R$ 179,82';
+  c.messages.push({ from:'out', text:`💳 Aqui está seu link Pix de <b>${value}</b><br><span style="font-family:monospace;font-size:11px;background:#fff;padding:2px 6px;border-radius:4px">conversaai.pay/QXR8H2K1</span><br><span style="font-size:11px;opacity:.7">Expira em 30 min</span>`, time:'agora' });
+  renderChat(); closeModal(); toast('Link Pix de '+value+' enviado','success');
+};
+
+window.confirmDisconnect = function() {
+  if (confirm('Tem certeza que deseja desconectar ' + STATE.whatsapp.number + '? Você precisará passar pela verificação novamente para reconectar.')) {
+    STATE.whatsapp.connected = false;
+    STATE.whatsapp.number = '';
+    STATE.conversations = STATE.conversations.filter(c => c.id !== 'yuarlem');
+    renderWaStatus(); renderInbox();
+    closeModal();
+    toast('Número desconectado','warn');
+  }
+};
+
+function sendComposerMessage() {
+  const c = getActiveConv();
+  if (!c) return;
+  const txt = $('#composer').value.trim();
+  if (!txt) { toast('Digite uma mensagem','warn'); return; }
+  // remove typing if any
+  c.messages = c.messages.filter(m => m.from !== 'typing');
+  c.messages.push({ from:'out', text: txt, time:'agora' });
+  c.last = txt;
+  c.time = 'agora';
+  $('#composer').value = '';
+  renderChat(); renderInbox();
+  toast('Mensagem enviada para ' + c.phone, 'success');
+
+  // Auto-resposta simulada da IA "do outro lado"
+  if (c.id === 'yuarlem') {
+    setTimeout(() => {
+      c.messages.push({ from:'in', text:'Recebi! 👍 Tá funcionando bonito. Próximo teste: pedir produto.', time:'agora' });
+      renderChat(); renderInbox();
+    }, 1300);
+  }
+}
+
+function sendTestToOwner() {
+  if (!STATE.whatsapp.connected) {
+    toast('Conecte seu WhatsApp primeiro','warn');
+    openWaConnect(1);
+    return;
+  }
+  // garantir que existe conversa de teste
+  if (!STATE.conversations.find(c => c.id === 'yuarlem')) {
+    injectTestConversation();
+  }
+  STATE.activeConv = 'yuarlem';
+  navigate('inbox'); renderInbox(); renderConvHeader(); renderChat(); renderCustomerPanel();
+  const c = getActiveConv();
+  c.messages.push({ from:'out', text:'🧪 <b>Mensagem de teste</b><br>Esta é uma simulação de mensagem que iria para ' + STATE.whatsapp.number + ' em produção. Em ambiente real ela passaria pela API oficial da Meta via 360dialog.', time:'agora' });
+  renderChat();
+  toast('Teste enviado para ' + STATE.whatsapp.number + ' (simulado)','info');
+}
+
+// Dashboard period change
+document.addEventListener('change', e => {
+  if (e.target?.dataset?.action === 'dashboard-period') {
+    toast('Período alterado para últimos ' + e.target.value + ' dias','info');
+    rebuildWeekChart(parseInt(e.target.value));
+  }
+});
+
+// Tabs handlers (dashboard metric, ai-tone, int-cat, segments)
+document.addEventListener('click', e => {
+  // dashboard metric
+  const metric = e.target.closest('[data-tabs="dash"] [data-metric]');
+  if (metric) {
+    $$('[data-tabs="dash"] button').forEach(b => { b.classList.remove('active','text-white'); b.classList.add('text-ink-500'); });
+    metric.classList.add('active'); metric.classList.remove('text-ink-500');
+    rebuildWeekChart(7, metric.dataset.metric); return;
+  }
+  // tone
+  const tone = e.target.closest('[data-tabs="ai-tone"] [data-tone]');
+  if (tone) {
+    STATE.ai.tone = tone.dataset.tone;
+    $$('[data-tabs="ai-tone"] button[data-tone]').forEach(b => { b.classList.remove('bg-brand-500','text-white'); b.classList.add('bg-ink-100','text-ink-700'); });
+    tone.classList.remove('bg-ink-100','text-ink-700'); tone.classList.add('bg-brand-500','text-white');
+    updateLivePreview();
+    return;
+  }
+  // int category
+  const cat = e.target.closest('[data-tabs="int-cat"] [data-cat]');
+  if (cat) {
+    STATE.intCategory = cat.dataset.cat;
+    $$('[data-tabs="int-cat"] button').forEach(b => { b.classList.remove('active','text-white'); b.classList.add('text-ink-500'); });
+    cat.classList.add('active'); cat.classList.remove('text-ink-500');
+    renderIntegrations(); return;
+  }
+  // segment
+  const seg = e.target.closest('[data-tabs="seg"] [data-seg]');
+  if (seg) {
+    STATE.segment = seg.dataset.seg;
+    $$('[data-tabs="seg"] button[data-seg]').forEach(b => { b.classList.remove('bg-brand-500','text-white'); b.classList.add('bg-ink-100','text-ink-700'); });
+    seg.classList.remove('bg-ink-100','text-ink-700'); seg.classList.add('bg-brand-500','text-white');
+    renderContacts(); return;
+  }
+  // toggle generic
+  const tog = e.target.closest('.toggle');
+  if (tog) {
+    tog.classList.toggle('on');
+    const k = tog.dataset.toggle;
+    if (k && STATE.guardrails[k] !== undefined) STATE.guardrails[k] = tog.classList.contains('on');
+    return;
+  }
+});
+
+// AI sliders → live preview
+document.addEventListener('input', e => {
+  if (['sliderFormal','sliderEmoji','sliderSales'].includes(e.target?.id)) {
+    STATE.ai.formality = +$('#sliderFormal').value;
+    STATE.ai.emoji = +$('#sliderEmoji').value;
+    STATE.ai.sales = +$('#sliderSales').value;
+    updateLivePreview();
+  }
+  if (e.target?.id === 'aiBotName') updateLivePreview();
+  if (e.target?.id === 'contactSearch') renderContacts();
+});
+
+function updateLivePreview() {
+  const name = $('#aiBotName')?.value?.split(' ')[0] || 'Camila';
+  const f = STATE.ai.formality, em = STATE.ai.emoji, s = STATE.ai.sales;
+  const greet = f > 60 ? 'Olá, prazer em atendê-lo(a).' : f > 30 ? 'Oi! Tudo bem?' : 'Oi!! Tudo bom??';
+  const emo = em > 60 ? ' 💛' : em > 30 ? ' 🙂' : '';
+  const sales = s > 60 ? ' Quer que eu já te mostre os mais vendidos da semana?' : s > 30 ? ' Posso te ajudar?' : '';
+  const tone = STATE.ai.tone;
+  const intro = tone === 'fun' ? `${greet} ${name} na área pra te ajudar!${emo}` :
+                tone === 'formal' ? `${greet} Sou ${name}, atendente virtual.` :
+                tone === 'tech' ? `${greet} ${name}, suporte técnico.` :
+                `${greet} Sou ${name}, virtual da loja.${emo}`;
+  $('#livePreview').innerHTML = `
+    <div class="flex justify-end"><div class="wa-bubble-out p-2 rounded-xl shadow-sm max-w-[80%]">${intro}${sales}</div></div>
+    <div class="flex"><div class="wa-bubble-in p-2 rounded-xl shadow-sm max-w-[80%]">Tem batom líquido?</div></div>
+    <div class="flex justify-end"><div class="wa-bubble-out p-2 rounded-xl shadow-sm max-w-[80%]">${tone==='fun'?'Tenho siiim, e tá tudo lindo!':tone==='formal'?'Sim, dispomos de batom líquido em diversas cores.':'Tenho sim! Acabou de chegar a coleção nude.'} ${s>50?'Quer ver as 3 mais pedidas?':''}</div></div>`;
+}
+
+// AI model radios
+document.addEventListener('change', e => {
+  if (e.target?.name === 'ai_model') {
+    STATE.ai.model = e.target.value;
+    $$('#aiModelGroup label').forEach(l => l.classList.remove('border-brand-500','bg-brand-50'));
+    $$('#aiModelGroup label').forEach(l => l.classList.add('border-ink-100'));
+    e.target.closest('label').classList.add('border-brand-500','bg-brand-50');
+    e.target.closest('label').classList.remove('border-ink-100');
+    toast('Modelo de IA atualizado: ' + e.target.value,'success');
+  }
+});
+
+// KB list
+const kbItems = [
+  { type:'pdf', name:'Catalogo_2026.pdf', meta:'142 produtos · indexado · atualizado há 2 dias', emoji:'📄', bg:'bg-pink-100' },
+  { type:'url', name:'camilacosmeticos.com.br/faq', meta:'38 perguntas · re-crawl semanal', emoji:'🌐', bg:'bg-blue-100' },
+  { type:'docx', name:'Politica_de_trocas.docx', meta:'indexado', emoji:'📑', bg:'bg-amber-100' }
+];
+function renderKB() {
+  $('#kbList').innerHTML = kbItems.map((k,i)=>`
+    <li class="py-2 flex items-center gap-3">
+      <div class="w-9 h-9 ${k.bg} grid place-items-center rounded-lg">${k.emoji}</div>
+      <div class="flex-1"><p class="font-medium">${k.name}</p><p class="text-xs text-ink-500">${k.meta}</p></div>
+      <button class="text-xs text-red-500 hover:underline" onclick="kbItems.splice(${i},1); renderKB(); toast('Item removido da base','warn')">Remover</button>
+    </li>`).join('');
+}
+function addKbItem(type) {
+  modal(`<div class="p-6 space-y-3"><div class="flex justify-between"><h3 class="font-semibold">Adicionar ${type==='url'?'URL':'arquivo'}</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+    <label class="block text-sm"><input id="kbInput" class="w-full px-3 py-2 border border-ink-300 rounded-lg" placeholder="${type==='url'?'https://...':'caminho do arquivo'}" /></label>
+    <button class="w-full px-4 py-2 bg-brand-500 text-white rounded-lg" onclick="kbAdd('${type}')">Indexar com IA</button>
+  </div>`);
+}
+window.kbAdd = function(type) {
+  const v = $('#kbInput').value.trim();
+  if (!v) { toast('Informe o conteúdo','warn'); return; }
+  kbItems.push({ type, name:v, meta:'Indexando... ✨', emoji:type==='url'?'🌐':'📄', bg:'bg-blue-100' });
+  renderKB(); closeModal(); toast('Conteúdo adicionado e indexado','success');
+};
+$('#kbDropZone').addEventListener('click', () => addKbItem('file'));
+window.renderKB = renderKB;
+
+// Integrations
+function buildIntegrations() {
+  STATE.integrations = [
+    {n:'Shopify',cat:'E-commerce',color:'#95BF47',icon:'🛍️',on:true},
+    {n:'Nuvemshop',cat:'E-commerce',color:'#0091FF',icon:'☁️',on:true},
+    {n:'WooCommerce',cat:'E-commerce',color:'#7F54B3',icon:'🛒',on:false},
+    {n:'VTEX',cat:'E-commerce',color:'#F71963',icon:'V',on:false},
+    {n:'Mercado Livre',cat:'E-commerce',color:'#FFE600',icon:'ML',on:false},
+    {n:'Hotmart',cat:'E-commerce',color:'#F04E23',icon:'🔥',on:true},
+    {n:'Eduzz',cat:'E-commerce',color:'#0050FF',icon:'E',on:false},
+    {n:'Asaas',cat:'Pagamento',color:'#1B73E8',icon:'💳',on:true},
+    {n:'Iugu',cat:'Pagamento',color:'#9013FE',icon:'$',on:false},
+    {n:'Pagar.me',cat:'Pagamento',color:'#65A300',icon:'P',on:false},
+    {n:'Bling',cat:'ERP',color:'#0077B6',icon:'B',on:false},
+    {n:'Tiny',cat:'ERP',color:'#00A98F',icon:'T',on:false},
+    {n:'RD Station',cat:'CRM',color:'#1A86C7',icon:'R',on:true},
+    {n:'HubSpot',cat:'CRM',color:'#FF7A59',icon:'H',on:false},
+    {n:'Pipedrive',cat:'CRM',color:'#1A1A1A',icon:'P',on:false},
+    {n:'Google Calendar',cat:'Agenda',color:'#4285F4',icon:'📅',on:true},
+    {n:'Calendly',cat:'Agenda',color:'#006BFF',icon:'C',on:false},
+    {n:'Notion',cat:'Conhecimento',color:'#000000',icon:'N',on:true},
+    {n:'Google Drive',cat:'Conhecimento',color:'#4285F4',icon:'D',on:true},
+    {n:'Zapier',cat:'Automação',color:'#FF4F00',icon:'Z',on:false},
+    {n:'Make',cat:'Automação',color:'#6D00CC',icon:'M',on:false},
+    {n:'Instagram DM',cat:'Comunicação',color:'#E4405F',icon:'📷',on:false},
+    {n:'Facebook Messenger',cat:'Comunicação',color:'#0084FF',icon:'M',on:false},
+    {n:'API customizada',cat:'Webhook',color:'#1F4E79',icon:'</>',on:true}
+  ];
+}
+function renderIntegrations() {
+  const grid = $('#integrationsGrid');
+  const list = STATE.integrations.filter(i => STATE.intCategory === 'all' || i.cat === STATE.intCategory);
+  grid.innerHTML = list.map((i, idx) => `
+    <div class="bg-white border ${i.on?'border-wa-500':'border-ink-100'} rounded-2xl p-4 hover:shadow-md transition cursor-pointer" data-int-idx="${idx}">
+      <div class="flex items-start justify-between mb-3">
+        <div class="w-10 h-10 rounded-lg grid place-items-center text-white font-bold" style="background:${i.color}">${i.icon}</div>
+        ${i.on
+          ? `<span class="chip px-2 py-0.5 rounded-full bg-wa-50 text-wa-600 font-semibold flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-wa-500"></span>Ativa</span>`
+          : `<button class="chip px-2 py-0.5 rounded-full bg-ink-100 text-ink-700 font-semibold hover:bg-brand-500 hover:text-white" data-int-connect="${idx}">Conectar</button>`}
+      </div>
+      <p class="font-semibold">${i.n}</p>
+      <p class="text-xs text-ink-500">${i.cat}</p>
+    </div>`).join('');
+  grid.querySelectorAll('[data-int-connect]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const idx = STATE.integrations.findIndex(x => x.n === STATE.integrations.filter(i => STATE.intCategory==='all'||i.cat===STATE.intCategory)[+b.dataset.intConnect].n);
+    openIntegrationModal(idx);
+  }));
+  grid.querySelectorAll('[data-int-idx]').forEach(card => card.addEventListener('click', () => {
+    const display = STATE.integrations.filter(i => STATE.intCategory==='all'||i.cat===STATE.intCategory);
+    const item = display[+card.dataset.intIdx];
+    const realIdx = STATE.integrations.findIndex(x => x.n === item.n);
+    if (item.on) openIntegrationManage(realIdx); else openIntegrationModal(realIdx);
+  }));
+}
+function openIntegrationModal(idx) {
+  const it = STATE.integrations[idx];
+  modal(`<div class="p-6 space-y-4"><div class="flex justify-between items-start">
+    <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-lg grid place-items-center text-white font-bold" style="background:${it.color}">${it.icon}</div><div><h3 class="font-semibold">Conectar ${it.n}</h3><p class="text-xs text-ink-500">${it.cat}</p></div></div>
+    <button onclick="closeModal()" class="text-2xl">×</button></div>
+    <div class="bg-ink-100 rounded-lg p-3 text-sm">Você será redirecionado para autorizar o ConversaAI a acessar sua conta ${it.n}. Apenas leitura inicial; permissões adicionais quando necessário.</div>
+    <button class="w-full px-4 py-2 bg-brand-500 text-white rounded-lg" onclick="connectIntegration(${idx})">Autorizar via OAuth</button>
+  </div>`);
+}
+window.connectIntegration = function(idx) {
+  STATE.integrations[idx].on = true;
+  closeModal(); renderIntegrations();
+  toast(STATE.integrations[idx].n + ' conectado com sucesso','success');
+};
+function openIntegrationManage(idx) {
+  const it = STATE.integrations[idx];
+  modal(`<div class="p-6 space-y-3"><div class="flex justify-between items-center"><h3 class="font-semibold">${it.n}</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+    <div class="bg-wa-50 text-wa-600 rounded-lg p-3 text-sm flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-wa-500"></span> Conectado · sincronizado há 4 min</div>
+    <button class="w-full text-left px-3 py-2 border border-ink-300 rounded-lg hover:bg-ink-100" onclick="toast('Sincronização iniciada','info'); closeModal()">🔄 Sincronizar agora</button>
+    <button class="w-full text-left px-3 py-2 border border-ink-300 rounded-lg hover:bg-ink-100" onclick="toast('Logs abertos','info'); closeModal()">📋 Ver logs de eventos</button>
+    <button class="w-full text-left px-3 py-2 border border-red-200 text-red-600 rounded-lg hover:bg-red-50" onclick="STATE.integrations[${idx}].on=false; renderIntegrations(); closeModal(); toast('${it.n} desconectado','warn')">🔌 Desconectar</button>
+  </div>`);
+}
+
+// Contacts
+function seedContacts() {
+  STATE.contacts = [
+    {n:'Fernanda Lima',phone:'+55 11 9 9876-5432',tags:['VIP','Pele oleosa'],ltv:1612,last:'2 min',next:'Follow-up Pix',seg:['vip']},
+    {n:'Carlos Ribeiro',phone:'+55 21 9 8123-4567',tags:['Negociando'],ltv:280,last:'9 min',next:'Oferecer kit',seg:['cart']},
+    {n:'Beatriz Neves',phone:'+55 31 9 7000-1111',tags:['Recorrente'],ltv:1420,last:'14 min',next:'Aniversário em 12d',seg:['vip','bday']},
+    {n:'Pedro Augusto',phone:'+55 51 9 8888-2233',tags:['Insatisfeito'],ltv:89,last:'22 min',next:'Atendente humano',seg:[]},
+    {n:'Ana Paula',phone:'+55 11 9 5544-3322',tags:['Promo','VIP'],ltv:2180,last:'31 min',next:'Recompra prevista',seg:['vip']},
+    {n:'João Vinícius',phone:'+55 62 9 1234-5566',tags:['Novo'],ltv:0,last:'48 min',next:'Onboarding',seg:[]},
+    {n:'Marina Souza',phone:'+55 41 9 4040-2020',tags:['Embaixadora'],ltv:4220,last:'1h',next:'Programa fidelidade',seg:['vip']},
+    {n:'Daniela Rocha',phone:'+55 81 9 3232-5454',tags:['Pele mista'],ltv:380,last:'1h',next:'Sugerir tônico',seg:['cart']},
+    {n:'Renato Faria',phone:'+55 11 9 6666-7777',tags:['Cancelou'],ltv:520,last:'2h',next:'Reativação',seg:['inactive']},
+    {n:'Talita Leal',phone:'+55 11 9 1122-3344',tags:['Fã da marca'],ltv:3100,last:'2h',next:'Feedback',seg:['vip']}
+  ];
+}
+function renderContacts() {
+  const search = ($('#contactSearch')?.value || '').toLowerCase();
+  let list = STATE.contacts;
+  if (STATE.segment !== 'all') list = list.filter(c => c.seg.includes(STATE.segment));
+  if (search) list = list.filter(c => c.n.toLowerCase().includes(search));
+  $('#contactsBody').innerHTML = list.map(c => `
+    <tr class="hover:bg-ink-100">
+      <td class="p-3"><input type="checkbox"/></td>
+      <td class="p-3"><p class="font-medium">${c.n}</p><p class="text-xs text-ink-500">${c.phone}</p></td>
+      <td class="p-3">${c.tags.map(t=>`<span class="chip px-2 py-0.5 rounded-full bg-ink-100 text-ink-700 mr-1">${t}</span>`).join('')}</td>
+      <td class="p-3 font-medium">R$ ${c.ltv.toLocaleString('pt-BR')}</td>
+      <td class="p-3 text-ink-500">${c.last}</td>
+      <td class="p-3"><button class="chip px-2 py-0.5 rounded-full bg-brand-50 text-brand-500 font-semibold hover:bg-brand-500 hover:text-white" onclick="toast('Ação executada: ${c.next}','info')">${c.next}</button></td>
+    </tr>`).join('');
+}
+$('#selectAll')?.addEventListener('change', e => {
+  $$('#contactsBody input[type=checkbox]').forEach(c => c.checked = e.target.checked);
+});
+
+// ============== FLOWS ==============
+const PALETTE = [
+  {emoji:'💬',name:'Mensagem',sub:'Envia texto, mídia ou botões',color:'wa'},
+  {emoji:'❓',name:'Pergunta',sub:'Captura nome, e-mail, opção',color:'brand'},
+  {emoji:'⚡',name:'Condição',sub:'Ramifica baseado em variável',color:'amber'},
+  {emoji:'🤖',name:'IA conversacional',sub:'Responde livremente com IA',color:'brand'},
+  {emoji:'🛒',name:'Catálogo',sub:'Lista produtos do e-commerce',color:'wa'},
+  {emoji:'💳',name:'Pagamento',sub:'Gera link Pix/cartão',color:'pink'},
+  {emoji:'📅',name:'Agendar',sub:'Integra Google Calendar',color:'wa'},
+  {emoji:'🔌',name:'Webhook/API',sub:'Chama sistema externo',color:'ink'},
+  {emoji:'🙋',name:'Transferir humano',sub:'Sai do bot e chama atendente',color:'pink'},
+  {emoji:'⏱',name:'Esperar',sub:'Atraso ou agendamento',color:'ink'}
+];
+const NODES = [
+  { id:'n1', x:40, y:50, label:'Mensagem recebida', sub:'Origem: Click-to-WhatsApp', tag:'INÍCIO', tagClass:'bg-wa-50 text-wa-600' },
+  { id:'n2', x:440, y:160, label:'Boas-vindas com nome', sub:'"Oi {nome}, vi que veio do anúncio..."', tag:'IA', tagClass:'bg-brand-50 text-brand-500' },
+  { id:'n3', x:840, y:50, label:'É cliente recorrente?', sub:'Verifica histórico no Shopify', tag:'CONDIÇÃO', tagClass:'bg-amber-50 text-amber-600' },
+  { id:'n4', x:1240, y:50, label:'Recomendações personalizadas', sub:'Baseado em compras anteriores', tag:'CATÁLOGO', tagClass:'bg-wa-50 text-wa-600' },
+  { id:'n5', x:840, y:290, label:'Qualificação por intenção', sub:'Identifica: comprar, dúvida, suporte', tag:'IA', tagClass:'bg-brand-50 text-brand-500' },
+  { id:'n6', x:1240, y:290, label:'Gerar link Pix com 10%', sub:'Cupom dinâmico via IA', tag:'PAGAMENTO', tagClass:'bg-pink-50 text-pink-600' },
+  { id:'n7', x:840, y:430, label:'Transferir para atendente', sub:'Se frustração detectada', tag:'HUMANO', tagClass:'bg-purple-50 text-purple-600' }
+];
+const EDGES = [
+  ['n1','n2'],['n2','n3'],['n3','n4'],['n2','n5'],['n5','n7','dashed'],['n3','n6','dashed-wa']
+];
+
+function renderPalette() {
+  $('#nodePalette').innerHTML = PALETTE.map(n => `
+    <div class="border border-ink-100 rounded-lg p-3 cursor-pointer hover:border-brand-500 hover:bg-brand-50" data-add-node="${n.name}">
+      <p class="text-sm font-medium">${n.emoji} ${n.name}</p>
+      <p class="text-xs text-ink-500">${n.sub}</p>
+    </div>`).join('');
+  $$('[data-add-node]').forEach(b => b.addEventListener('click', () => {
+    const id = 'n'+(NODES.length+1);
+    const max = NODES.reduce((a,n)=>Math.max(a,n.x),0);
+    NODES.push({ id, x: max + 280, y: 200, label: b.dataset.addNode, sub:'Configurar...', tag:'NOVO', tagClass:'bg-ink-100 text-ink-700' });
+    renderNodes(); renderEdges();
+    toast('Nó "'+b.dataset.addNode+'" adicionado · arraste para posicionar','info');
+  }));
+}
+
+function renderNodes() {
+  $('#flowNodes').innerHTML = NODES.map(n => `
+    <div class="flow-node" style="top:${n.y}px;left:${n.x}px;" data-node-id="${n.id}">
+      <div class="dot in"></div><div class="dot out"></div>
+      <div class="flex items-center gap-2 mb-1">
+        <span class="chip px-2 py-0.5 rounded-full ${n.tagClass} font-semibold">${n.tag}</span>
+      </div>
+      <p class="text-sm font-medium">${n.label}</p>
+      <p class="text-xs text-ink-500 mt-1">${n.sub}</p>
+    </div>`).join('');
+  // drag
+  $$('[data-node-id]').forEach(el => makeDraggable(el));
+}
+
+function renderEdges() {
+  const g = $('#flowEdges');
+  g.innerHTML = EDGES.map(([a,b,style]) => {
+    const A = NODES.find(n => n.id === a); const B = NODES.find(n => n.id === b);
+    if (!A || !B) return '';
+    const x1 = A.x + 240, y1 = A.y + 40;
+    const x2 = B.x, y2 = B.y + 40;
+    const cx = (x1+x2)/2;
+    const stroke = style==='dashed-wa' ? '#00A884' : '#1F4E79';
+    const dash = style ? 'stroke-dasharray="4 3"' : '';
+    return `<path d="M${x1},${y1} C${cx},${y1} ${cx},${y2} ${x2},${y2}" stroke="${stroke}" stroke-width="2" fill="none" marker-end="url(#arrow)" ${dash}/>`;
+  }).join('');
+}
+
+function makeDraggable(el) {
+  let dragging = false, sx=0, sy=0, ox=0, oy=0;
+  el.addEventListener('mousedown', e => {
+    dragging = true; el.classList.add('dragging');
+    sx = e.clientX; sy = e.clientY;
+    ox = parseInt(el.style.left); oy = parseInt(el.style.top);
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const nx = ox + (e.clientX - sx), ny = oy + (e.clientY - sy);
+    el.style.left = nx+'px'; el.style.top = ny+'px';
+    const node = NODES.find(n => n.id === el.dataset.nodeId);
+    if (node) { node.x = nx; node.y = ny; renderEdges(); }
+  });
+  document.addEventListener('mouseup', () => { dragging=false; el.classList.remove('dragging'); });
+}
+
+function applyZoom() {
+  $('#flowNodes').style.transform = 'scale(' + (STATE.zoom/100) + ')';
+  $('#flowNodes').style.transformOrigin = '0 0';
+  $('#flowSvg').style.transform = 'scale(' + (STATE.zoom/100) + ')';
+  $('#flowSvg').style.transformOrigin = '0 0';
+  $('#zoomLabel').textContent = STATE.zoom + '%';
+}
+
+function openNewFlowModal() {
+  modal(`<div class="p-6 space-y-4"><div class="flex justify-between items-center"><h3 class="font-semibold text-lg">Novo fluxo</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+    <p class="text-sm text-ink-500">Comece de um template ou em branco.</p>
+    <div class="grid grid-cols-2 gap-3 text-sm">
+      ${[
+        ['🛍️ Venda em e-commerce','Boas-vindas + catálogo + Pix'],
+        ['🎓 Captura de lead infoproduto','Qualifica e marca call'],
+        ['📅 Agendamento de serviço','Integra Google Calendar'],
+        ['🛒 Recuperação de carrinho','Reaquece quem abandonou'],
+        ['🆘 Suporte e SAC','FAQ + ticket'],
+        ['📄 Em branco','Você monta do zero']
+      ].map(([t,d]) => `<button class="text-left p-3 border border-ink-300 rounded-lg hover:border-brand-500 hover:bg-brand-50" onclick="createFlow('${t}')"><p class="font-medium">${t}</p><p class="text-xs text-ink-500">${d}</p></button>`).join('')}
+    </div>
+  </div>`,{size:'lg'});
+}
+window.createFlow = function(tpl) {
+  closeModal(); navigate('flows');
+  $('#flowName').textContent = tpl.replace(/^[^a-zA-Z]+/,'') + ' (novo)';
+  $('#flowSaved').textContent = 'Modelo carregado · não salvo';
+  toast('Template "'+tpl+'" carregado','success');
+};
+
+function openFlowPreview() {
+  modal(`<div class="p-6 space-y-3"><div class="flex justify-between"><h3 class="font-semibold">Pré-visualizar fluxo</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+    <div class="wa-bg rounded-xl p-3 space-y-2 text-sm" style="min-height:300px">
+      <div class="flex justify-end"><div class="wa-bubble-out p-2 rounded-xl">Olá Yuarlem, vi que você veio do nosso anúncio. Como posso te ajudar hoje? 💛</div></div>
+      <div class="flex"><div class="wa-bubble-in p-2 rounded-xl">Quero ver os produtos novos</div></div>
+      <div class="flex justify-end"><div class="wa-bubble-out p-2 rounded-xl">Acabaram de chegar! Vou te mostrar os 3 mais pedidos.</div></div>
+    </div>
+    <p class="text-xs text-ink-500">Esta simulação roda exatamente o fluxo que está no canvas.</p>
+  </div>`,{size:'lg'});
+}
+function openFlowVersions() {
+  modal(`<div class="p-6 space-y-3"><div class="flex justify-between"><h3 class="font-semibold">Versões do fluxo</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+    <ul class="divide-y divide-ink-100 text-sm">
+      ${[12,11,10,9,8].map((v,i) => `<li class="py-2 flex items-center gap-3">
+        <span class="w-2 h-2 rounded-full ${i===0?'bg-wa-500':'bg-ink-300'}"></span>
+        <div class="flex-1"><p class="font-medium">v${v} ${i===0?'(atual)':''}</p><p class="text-xs text-ink-500">${i===0?'Publicada agora':'há '+(i*2)+' dias'} · Yuarlem Gaspar</p></div>
+        ${i>0?`<button class="text-xs text-brand-500 hover:underline" onclick="toast('Restaurada v${v}','warn'); closeModal()">Restaurar</button>`:''}
+      </li>`).join('')}
+    </ul>
+  </div>`,{size:'lg'});
+}
+
+// Test bot widget
+function openTestBot() {
+  modal(`<div class="p-0 flex flex-col" style="height:520px">
+    <div class="bg-wa-500 text-white p-4 flex items-center gap-3"><div class="w-9 h-9 rounded-full bg-white/20 grid place-items-center text-sm font-semibold">B</div><div class="flex-1"><p class="font-semibold">${$('#aiBotName')?.value || 'Bot de teste'}</p><p class="text-xs opacity-80">Online · simulação</p></div><button onclick="closeModal()" class="text-2xl">×</button></div>
+    <div id="testStream" class="flex-1 wa-bg p-4 space-y-2 overflow-y-auto scrollbar-thin text-sm"></div>
+    <div class="border-t border-ink-100 p-3 flex gap-2"><input id="testInput" class="flex-1 px-3 py-2 border border-ink-300 rounded-lg" placeholder="Digite uma mensagem..."/><button class="px-4 py-2 bg-brand-500 text-white rounded-lg" onclick="sendTestMsg()">Enviar</button></div>
+  </div>`);
+  pushTestMsg('out', `Oi! Sou o bot de teste do ConversaAI. Pergunta qualquer coisa que eu respondo no tom configurado. Tente: "tem batom?", "faz entrega em SP?", "valor do kit?"`);
+}
+window.pushTestMsg = function(from, text) {
+  const stream = $('#testStream');
+  if (!stream) return;
+  stream.innerHTML += `<div class="flex ${from==='out'?'justify-end':''}"><div class="${from==='out'?'wa-bubble-out':'wa-bubble-in'} p-2 rounded-xl shadow-sm max-w-[80%]">${text}</div></div>`;
+  stream.scrollTop = stream.scrollHeight;
+};
+window.sendTestMsg = function() {
+  const v = $('#testInput').value.trim();
+  if (!v) return;
+  pushTestMsg('in', v);
+  $('#testInput').value = '';
+  setTimeout(() => {
+    const lc = v.toLowerCase();
+    let reply = 'Entendi. Posso te ajudar com mais alguma coisa? 💛';
+    if (lc.includes('batom')) reply = 'Tenho sim! Acabou de chegar a coleção nude. Quer que eu te mande as 3 mais pedidas?';
+    else if (lc.includes('entrega')||lc.includes('frete')) reply = 'Entregamos em todo Brasil! Para SP capital o frete fica R$ 12,90 e chega em 2 dias úteis.';
+    else if (lc.includes('valor')||lc.includes('preço')||lc.includes('preco')||lc.includes('quanto')) reply = 'O kit completo sai por R$ 199,80 (4 itens). No Pix com 10% off fica R$ 179,82. Posso gerar o link?';
+    else if (lc.includes('oi')||lc.includes('olá')||lc.includes('ola')) reply = 'Oiii, tudo bem? 💛 Como posso te ajudar hoje?';
+    pushTestMsg('out', reply);
+  }, 600);
+};
+
+// Notifications
+function openNotifications() {
+  modal(`<div class="p-6 space-y-3"><div class="flex justify-between"><h3 class="font-semibold">Notificações</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+    <ul class="space-y-2">${STATE.notifications.map((n,i) => `
+      <li class="p-3 rounded-lg ${n.read?'bg-ink-100':'bg-brand-50'} text-sm">
+        <p class="font-medium">${n.t}</p>
+        <p class="text-xs text-ink-500">${n.d}</p>
+        <p class="text-[11px] text-ink-500 mt-1">${n.date}</p>
+      </li>`).join('')}</ul>
+    <button class="text-sm text-brand-500 underline" onclick="markAllRead()">Marcar todas como lidas</button>
+  </div>`);
+}
+window.markAllRead = function() {
+  STATE.notifications.forEach(n => n.read = true);
+  $('#notifBadge').classList.add('hidden');
+  closeModal(); toast('Todas as notificações marcadas como lidas','success');
+};
+
+// Profile
+function openProfile() {
+  modal(`<div class="p-4 space-y-1 text-sm">
+    <div class="px-3 py-3 flex items-center gap-3 border-b border-ink-100">
+      <div class="w-10 h-10 rounded-full bg-gradient-to-br from-pink-400 to-orange-400 grid place-items-center text-white font-semibold">YG</div>
+      <div><p class="font-semibold">Yuarlem Gaspar</p><p class="text-xs text-ink-500">yuarlem8@gmail.com</p></div>
+    </div>
+    ${['👤 Meu perfil','🏢 Configurações da conta','👥 Equipe e permissões','🔐 Segurança e MFA','💳 Pagamentos','📜 Logs LGPD','—','🚪 Sair'].map(o =>
+      o==='—'?'<div class="border-t border-ink-100 my-1"></div>':
+      `<button class="w-full text-left px-3 py-2 hover:bg-ink-100 rounded-lg" onclick="toast('${o.slice(2)}: aberto','info'); closeModal()">${o}</button>`).join('')}
+  </div>`);
+}
+
+// Plans
+function renderPlans() {
+  $('#plansGrid').innerHTML = `
+    <div class="bg-white border border-ink-100 rounded-2xl p-5"><p class="font-semibold">Free</p><p class="text-3xl font-bold mt-2">R$ 0<span class="text-sm font-normal text-ink-500">/mês</span></p><p class="text-xs text-ink-500 mt-1">Para experimentar</p>
+      <ul class="text-sm space-y-2 mt-4"><li>✓ 100 conversas/mês</li><li>✓ 1 número WA</li><li>✓ Construtor visual</li><li class="text-ink-300">— Integrações</li><li class="text-ink-300">— IA premium</li></ul>
+      <button class="mt-4 w-full py-2 text-sm border border-ink-300 rounded-lg hover:bg-ink-100" onclick="changePlan('Free')">Plano gratuito</button></div>
+    <div class="bg-white border border-ink-100 rounded-2xl p-5"><p class="font-semibold">Starter</p><p class="text-3xl font-bold mt-2">R$ 197<span class="text-sm font-normal text-ink-500">/mês</span></p><p class="text-xs text-ink-500 mt-1">Pequenos negócios</p>
+      <ul class="text-sm space-y-2 mt-4"><li>✓ 1.500 conversas</li><li>✓ 1 número WA</li><li>✓ 1 integração</li><li>✓ IA Haiku</li><li>✓ 3 atendentes</li></ul>
+      <button class="mt-4 w-full py-2 text-sm bg-white border border-brand-500 text-brand-500 rounded-lg hover:bg-brand-50" onclick="changePlan('Starter')">Mudar para Starter</button></div>
+    <div class="bg-white border-2 border-brand-500 rounded-2xl p-5 relative"><span class="absolute -top-2 right-4 chip bg-brand-500 text-white px-2 py-0.5 rounded-full font-semibold">SEU PLANO</span><p class="font-semibold">Pro</p><p class="text-3xl font-bold mt-2">R$ 497<span class="text-sm font-normal text-ink-500">/mês</span></p><p class="text-xs text-ink-500 mt-1">Em crescimento</p>
+      <ul class="text-sm space-y-2 mt-4"><li>✓ 5.000 conversas</li><li>✓ 3 números WA</li><li>✓ 5 integrações</li><li>✓ IA Auto (Haiku+Sonnet)</li><li>✓ 10 atendentes</li><li>✓ API/Webhooks</li></ul>
+      <button class="mt-4 w-full py-2 text-sm bg-brand-500 text-white rounded-lg" disabled>Plano atual</button></div>
+    <div class="bg-white border border-ink-100 rounded-2xl p-5"><p class="font-semibold">Scale</p><p class="text-3xl font-bold mt-2">R$ 1.497<span class="text-sm font-normal text-ink-500">/mês</span></p><p class="text-xs text-ink-500 mt-1">Operações grandes</p>
+      <ul class="text-sm space-y-2 mt-4"><li>✓ 15.000 conversas</li><li>✓ 10 números WA</li><li>✓ Todas integrações</li><li>✓ IA Premium</li><li>✓ 30 atendentes</li><li>✓ White-label</li></ul>
+      <button class="mt-4 w-full py-2 text-sm bg-wa-500 hover:bg-wa-600 text-white rounded-lg" onclick="changePlan('Scale')">Fazer upgrade</button></div>
+    <div class="bg-gradient-to-br from-brand-500 to-brand-700 text-white rounded-2xl p-5"><p class="font-semibold">Enterprise</p><p class="text-3xl font-bold mt-2">Custom</p><p class="text-xs text-white/70 mt-1">Volume ilimitado</p>
+      <ul class="text-sm space-y-2 mt-4"><li>✓ Conversas ilimitadas</li><li>✓ Multi-tenant interno</li><li>✓ IA auto-hospedada</li><li>✓ SLA dedicado</li><li>✓ DPO compartilhado</li><li>✓ Onboarding white-glove</li></ul>
+      <button class="mt-4 w-full py-2 text-sm bg-white text-brand-500 rounded-lg font-medium" onclick="contactSales()">Falar com vendas</button></div>`;
+}
+window.changePlan = function(plan) {
+  modal(`<div class="p-6 space-y-3"><h3 class="font-semibold">Confirmar mudança para ${plan}</h3>
+    <p class="text-sm text-ink-500">Você será cobrado proporcionalmente pelo restante do mês atual.</p>
+    <div class="flex gap-2"><button onclick="closeModal()" class="flex-1 px-4 py-2 border border-ink-300 rounded-lg">Cancelar</button>
+    <button class="flex-1 px-4 py-2 bg-brand-500 text-white rounded-lg" onclick="closeModal(); toast('Plano alterado para ${plan}','success')">Confirmar</button></div></div>`);
+};
+window.contactSales = function() {
+  modal(`<div class="p-6 space-y-3"><div class="flex justify-between"><h3 class="font-semibold">Falar com vendas Enterprise</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+    <input class="w-full px-3 py-2 border border-ink-300 rounded-lg" placeholder="Empresa"/>
+    <input class="w-full px-3 py-2 border border-ink-300 rounded-lg" placeholder="Volume mensal de conversas"/>
+    <textarea rows="3" class="w-full px-3 py-2 border border-ink-300 rounded-lg" placeholder="Caso de uso"></textarea>
+    <button class="w-full px-4 py-2 bg-brand-500 text-white rounded-lg" onclick="closeModal(); toast('Pedido enviado · vendas em até 24h','success')">Enviar</button></div>`);
+};
+
+// ============== DASHBOARD RECENT ==============
+function renderRecent() {
+  const recent = STATE.conversations.slice(0,5);
+  $('#dashRecent').innerHTML = recent.map(c => `
+    <tr class="hover:bg-ink-100 cursor-pointer" onclick="STATE.activeConv='${c.id}'; navigate('inbox'); renderInbox(); renderConvHeader(); renderChat(); renderCustomerPanel();">
+      <td class="py-3 font-medium">${c.name}</td>
+      <td class="text-ink-500">${c.last}</td>
+      <td><span class="chip px-2 py-0.5 rounded-full ${c.status==='IA'?'bg-brand-50 text-brand-500':c.status==='Humano'?'bg-pink-50 text-pink-600':'bg-wa-50 text-wa-600'} font-semibold">${c.status==='IA'?(c.unread?'Em IA':'Resolvida (IA)'):c.status}</span></td>
+      <td class="text-right text-ink-500">${c.time}</td>
+    </tr>`).join('');
+}
+
+// ============== CHARTS ==============
+let chartWeek, chartFunnel, chartFin, chartHours;
+function rebuildWeekChart(period=7, metric='conversations') {
+  if (!chartWeek) return;
+  const labels = period === 7 ? ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom']
+                : period === 14 ? Array.from({length:14},(_,i)=>'D'+(i+1))
+                : period === 30 ? Array.from({length:30},(_,i)=>(i+1)+'')
+                : Array.from({length:13},(_,i)=>'S'+(i+1));
+  const base = labels.map((_,i) => Math.round(200 + Math.random()*250 + i*5));
+  const data = metric === 'sales' ? base.map(v => v*45) : metric === 'conversion' ? base.map(v => 5 + (v%18)) : base;
+  chartWeek.data.labels = labels;
+  chartWeek.data.datasets[0].data = data;
+  chartWeek.data.datasets[0].label = metric;
+  chartWeek.update();
+}
+function buildCharts() {
+  if (!window.Chart) return setTimeout(buildCharts, 100);
+  const xAxis = { grid:{display:false}, ticks:{color:'#667085'}};
+  const yAxis = { grid:{color:'#F2F4F7'}, ticks:{color:'#667085'}, beginAtZero:true };
+
+  chartWeek = new Chart($('#chartWeek'), {
+    type:'line',
+    data:{ labels:['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'], datasets:[{ label:'Conversas', data:[280,320,310,360,420,380,114], borderColor:'#1F4E79', backgroundColor:'rgba(31,78,121,.08)', fill:true, tension:.35, borderWidth:2, pointBackgroundColor:'#1F4E79', pointRadius:4 }] },
+    options:{ plugins:{legend:{display:false}}, scales:{x:xAxis,y:yAxis}, responsive:true, maintainAspectRatio:false }
+  });
+  chartFunnel = new Chart($('#chartFunnel'), {
+    type:'bar', data:{ labels:['Conversas iniciadas','Lead qualificado','Mostrou interesse','Carrinho gerado','Compra fechada'], datasets:[{ data:[2184,1640,1120,484,312], backgroundColor:['#1F4E79','#2c6fb1','#4f8fc7','#7fb3d9','#00A884'], borderRadius:8, barThickness:24 }] },
+    options:{ indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:yAxis,y:xAxis}, responsive:true, maintainAspectRatio:false }
+  });
+  chartFin = new Chart($('#chartFin'), {
+    type:'bar', data:{ labels:['Jan','Fev','Mar','Abr','Mai'], datasets:[ { label:'Receita', data:[42000,68000,124000,210000,312840], backgroundColor:'#00A884', borderRadius:6 }, { label:'Custos IA+infra', data:[8200,11800,18400,28200,42600], backgroundColor:'#1F4E79', borderRadius:6 } ] },
+    options:{ plugins:{legend:{position:'bottom'}}, scales:{x:xAxis,y:yAxis}, responsive:true, maintainAspectRatio:false }
+  });
+  chartHours = new Chart($('#chartHours'), {
+    type:'bar', data:{ labels:Array.from({length:24}, (_,i)=>i+'h'), datasets:[{ data:[12,8,4,2,1,3,8,28,72,118,142,128,158,164,142,118,96,108,134,168,182,154,98,42], backgroundColor:'rgba(31,78,121,.85)', borderRadius:4 }] },
+    options:{ plugins:{legend:{display:false}}, scales:{x:xAxis,y:yAxis}, responsive:true, maintainAspectRatio:false }
+  });
+}
+
+// ============== INIT ==============
+function init() {
+  seedConversations();
+  seedContacts();
+  buildIntegrations();
+  renderWaStatus();
+  renderInbox(); renderConvHeader(); renderChat(); renderCustomerPanel();
+  renderPalette(); renderNodes(); renderEdges();
+  renderIntegrations();
+  renderContacts();
+  renderPlans();
+  renderRecent();
+  renderKB();
+  buildCharts();
+  // Intro toast
+  setTimeout(() => {
+    if (!STATE.whatsapp.connected) toast('👋 Bem-vindo ao ConversaAI! Comece conectando seu WhatsApp.','info');
+  }, 600);
+}
+init();
+
+// ============== LOGIN / AUTH ==============
+(function setupLogin() {
+  const screen = document.getElementById('loginScreen');
+  const tabL = document.getElementById('tabLogin');
+  const tabS = document.getElementById('tabSignup');
+  const formL = document.getElementById('formLogin');
+  const formS = document.getElementById('formSignup');
+
+  function activate(which) {
+    const isL = which === 'login';
+    formL.classList.toggle('hidden', !isL);
+    formS.classList.toggle('hidden', isL);
+    tabL.classList.toggle('bg-white', isL); tabL.classList.toggle('text-brand-500', isL); tabL.classList.toggle('shadow-sm', isL);
+    tabL.classList.toggle('text-ink-500', !isL);
+    tabS.classList.toggle('bg-white', !isL); tabS.classList.toggle('text-brand-500', !isL); tabS.classList.toggle('shadow-sm', !isL);
+    tabS.classList.toggle('text-ink-500', isL);
+  }
+  tabL.addEventListener('click', () => activate('login'));
+  tabS.addEventListener('click', () => activate('signup'));
+
+  function enterApp(name) {
+    screen.style.transition = 'opacity .25s';
+    screen.style.opacity = '0';
+    setTimeout(() => { screen.remove(); document.body.style.overflow = ''; }, 260);
+    setTimeout(() => toast('👋 Bem-vindo de volta, ' + name + '!', 'success'), 350);
+  }
+
+  document.getElementById('loginForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value;
+    const pwd = document.getElementById('loginPassword').value;
+    if (!email || !pwd) return;
+    const btn = e.target.querySelector('button[type=submit]');
+    btn.disabled = true; btn.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin align-middle mr-2"></span>Autenticando...';
+    setTimeout(() => enterApp(email.split('@')[0]), 900);
+  });
+
+  document.getElementById('signupForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type=submit]');
+    btn.disabled = true; btn.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin align-middle mr-2"></span>Criando conta...';
+    setTimeout(() => { toast('Conta criada · trial de 14 dias ativo', 'success'); enterApp('Yuarlem'); }, 1100);
+  });
+
+  window.ssoLogin = function(provider) {
+    toast('Autenticando via ' + provider + '...', 'info');
+    setTimeout(() => enterApp('Yuarlem'), 800);
+  };
+  window.togglePassword = function(id, btn) {
+    const inp = document.getElementById(id);
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+    btn.textContent = inp.type === 'password' ? 'Mostrar' : 'Ocultar';
+  };
+  window.forgotPassword = function() {
+    modal(`<div class="p-6 space-y-3"><div class="flex justify-between"><h3 class="font-semibold">Recuperar senha</h3><button onclick="closeModal()" class="text-2xl">×</button></div>
+      <p class="text-sm text-ink-500">Vamos enviar um link de redefinição para seu e-mail.</p>
+      <input type="email" class="w-full px-3 py-2 border border-ink-300 rounded-lg" placeholder="seu@email.com" value="yuarlem8@gmail.com" />
+      <button class="w-full px-4 py-2 bg-brand-500 text-white rounded-lg" onclick="closeModal(); toast('Link de redefinição enviado','success')">Enviar link</button>
+    </div>`);
+  };
+
+  // Trava scroll enquanto está na tela de login
+  document.body.style.overflow = 'hidden';
+})();
+</script>
+</body>
+</html>
